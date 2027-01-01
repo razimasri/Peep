@@ -68,6 +68,12 @@ export function parseFileName(filename) {
   if (head) {
     const notice = head[4].endsWith("_notice"),
       tail = notice ? head[4].slice(0, -7) : head[4];
+    // A paper's second insert: "0460_s24_i2_22".
+    const second = /^in?([2-9])_(\d{1,2})$/.exec(tail);
+    if (second) {
+      const [paper, timezone] = component(second[2]);
+      return metadata({ syllabus: [head[1]], session: head[2], year: head[3], type: "in", insert: second[1], paper, timezone });
+    }
     const conventional = tail.match(
       new RegExp("^(" + roles + ")(?:_(\\d{1,2}))?$"),
     );
@@ -269,7 +275,7 @@ function ownComponent(text, printed, claims) {
 // Codes" notice explaining them (0580_w08_qp_02); the printed cover follows.
 export const isVariantNotice = (text) =>
   /Location Entry Codes/.test(text) && /variant Question Paper/.test(text.replace(/\s+/g, " "));
-const cambridgeEvidence = (text) =>
+export const cambridgeEvidence = (text) =>
   /\bCAMBRIDGE\b|\bUCLES\b|\bCIE\b|INTERNATIONAL GCSE/.test(text.toUpperCase()) ||
   // Nor do mark schemes to 2004 on each paper's own cover, "SYLLABUS/COMPONENT: 9700/01".
   /\bMARK(?:ING)? SCHEME\s+MAXIMUM MARK ?: \d+\s+SYLLABUS\/COMPONENT ?: \d{4}\/\d/.test(text.toUpperCase().replace(/\s+/g, " ")) ||
@@ -397,6 +403,14 @@ export async function completeCover(cover, readPage) {
 // The cover overrules the filename: where both say which document this is and
 // differ, the cover's reading is the identity and the difference is recorded in
 // validation.overruled. What the cover does not print is no such difference.
+// A survey map prints no paper: its filename names it, and the paper's own questions
+// confirm it when it is saved (survey-map.js, library-worker.js).
+export function identifySurveyMap(filename, grid) {
+  const claims = parseFileName(filename);
+  if (claims?.type !== "in" || !claims.syllabus.length || !claims.session || !claims.year || !claims.paper) return null;
+  return { kind: kinds.in, metadata: { ...claims, survey_map: { grid } }, filename_metadata: claims, evidence: "filename",
+    validation: { state: "verified", issues: [] }, specimen: claims.session === "y" };
+}
 export function identifyDocument(filename, text) {
   if (!cambridgeEvidence(text)) {
     const report = identifySubjectReport(filename, text);
@@ -413,6 +427,7 @@ export function identifyDocument(filename, text) {
   if (/^[ \t]*Sheet \d+ of \d+\b/m.test(text) && bareExam(text, printed, claims)) printed.type = "qp";
   if (!printed.type || printed.type === "qp") printed.type = headedRole(text, claims, printed) ?? printed.type;
   if (bareExam(text, printed, claims)) printed.type = "qp";
+  if (claims?.insert && printed.type === "in") printed.insert = claims.insert;
   const own = ownComponent(text, printed, claims);
   if (own) {
     [printed.paper, printed.timezone] = own;

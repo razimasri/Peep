@@ -13,6 +13,7 @@ import { beginListing, changedDocuments, changedOpinions, hasListing, indexQuest
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, planUpdates, recordFailure, recordOpinions, revertedUpdate, scan, storedOpinions, updateCounts } from "./whiskers/maintenance.js";
 import { plannedSources } from "./planning-list.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
+import { mapDisagrees } from "./whiskers/survey-map.js";
 import { waitingSchemes } from "./whiskers/scheme-links.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -894,6 +895,14 @@ const operations = {
           throw new Error(places.some((found) => found.length > 1) ? "More than one paper matches this mark scheme."
             : places.length > 1 ? "Its HL and SL question papers are not both in the library." : "Its question paper is not in the library.");
         const papers = places.flat();
+        if (metadata?.survey_map) for (const identity of source.identities) {
+          const own = stored(identity);
+          if (own.length !== 1) throw new Error("Its question paper is not in the library.");
+          const text = rows(db, `SELECT b.plain_text FROM question q JOIN question_part p ON p.revision_id=q.active_revision_id
+            JOIN content_block b ON b.part_id=p.id WHERE q.paper_id=? AND b.plain_text IS NOT NULL`, own).flat().join("\n");
+          const reason = mapDisagrees(metadata.survey_map.grid, text);
+          if (reason) throw new Error(reason);
+        }
         // Reading and listening comprehension of a language are both its Paper 2: a
         // scheme joins only the paper on the same skill.
         const skill = (record) => /^(reading|listening) comprehension/.exec(record?.booklet ?? "")?.[1];

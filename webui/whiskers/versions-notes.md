@@ -52,6 +52,9 @@ The comments below were moved verbatim from [the component registry](versions.js
   // rules for many more kinds of cover refused until now (identification.js).
   // metadata 21: nothing read differently; stored files of several mark schemes are
   // looked at again and go back to import/ (misfiled.js).
+  // metadata 22: a survey map, which prints no paper, takes its filename's and is
+  // confirmed by the grid references in that paper's questions (survey-map.js);
+  // "_i2_" in a name is a paper's second insert, stored under that name.
 ```
 
 ## `media_probe`

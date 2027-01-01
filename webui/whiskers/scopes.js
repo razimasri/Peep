@@ -41,6 +41,8 @@ export const SCOPES = Object.freeze({
       why: "Files refused until now: several papers in one file (bundled-papers.js), covers read with their running footer, and covers whose printed reference, heading or filename settles what they leave out." },
     21: { affects: [{ role: [] }],
       why: "A session's mark schemes kept as one scheme go back to import/ and are filed one by one (misfiled.js release); nothing else is read differently." },
+    22: { affects: [{ role: [] }],
+      why: "Survey maps, refused until now because they print no paper (survey-map.js), and names of a paper's second insert." },
   },
   glyphs: {
     43: { affects: "all", why: "Zapf ticks and crosses told from digits by their drawing; older runs do not store their fonts." },

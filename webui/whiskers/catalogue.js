@@ -1,5 +1,6 @@
-import { cambridgeMaterialTypes, cambridgeRecordingTypes, completeCover, identifyDocument, isVariantNotice, parseFileName, resolveRoute } from "./identification.js";
+import { cambridgeEvidence, cambridgeMaterialTypes, cambridgeRecordingTypes, completeCover, identifyDocument, identifySurveyMap, isVariantNotice, parseFileName, resolveRoute } from "./identification.js";
 import { probeMp3 } from "./media.js";
+import { gridLines, isMapNotice, isMapSheet } from "./survey-map.js";
 import { components } from "./versions.js";
 import { ibSourcePath, isIbLicencePage, mypSubjects, paperVariant, parseIbRecordingName, subjects as ibSubjects } from "./ib-identification.js";
 import { isReportTitlePage, parseReportCover } from "./boards/ib/report-cover.js";
@@ -44,7 +45,7 @@ export function sourcePath(metadata, qualification, extension = ".pdf") {
     metadata.session +
     metadata.year +
     "_" +
-    metadata.type +
+    (metadata.insert ? "i" + metadata.insert : metadata.type) +
     (metadata.paper ? "_" + metadata.paper + (metadata.timezone ?? "") : "") +
     extension;
   const parts = [
@@ -249,6 +250,16 @@ export async function inspectDocument(
     const again = await identify(readDecodedCover).catch(() => null);
     if (again?.identity.validation.state === "verified") found = again;
   }
+  // A survey map prints no paper, only its own grid.
+  if (found.identity.validation.state !== "verified" && readDecodedCover && !cambridgeEvidence(found.cover)) {
+    const first = await readDecodedCover(data, 1).catch(() => "");
+    if (isMapSheet(first)) {
+      const pages = [first];
+      if (isMapNotice(first)) for (const number of [2, 3]) pages.push(await readDecodedCover(data, number).catch(() => ""));
+      const identity = identifySurveyMap(filename, gridLines(pages.join("\n")));
+      if (identity) found = { ...found, identity };
+    }
+  }
   const { cover, variants } = found;
   Object.assign(result, found.identity, {
     media_type: "application/pdf",
@@ -318,7 +329,7 @@ export async function inspectDocument(
   } else if (board === "IB" && result.kind === "pre_release_material") {
     result.capability.reason = "Source material for its paper; it is kept, not extracted.";
   } else if (board === "Cambridge" && cambridgeMaterialTypes.includes(result.metadata?.type)) {
-    result.capability.reason = ({ in: "Insert", qr: "Transcript", rp: "Candidate's card", ab: "Answer booklet" })[result.metadata.type] + " for its paper; it is kept, not extracted.";
+    result.capability.reason = result.metadata.survey_map ? "Survey map for its paper; it is kept once its grid fits the paper's questions." : ({ in: "Insert", qr: "Transcript", rp: "Candidate's card", ab: "Answer booklet" })[result.metadata.type] + " for its paper; it is kept, not extracted.";
   } else if (board === "IB" && !["question_paper", "mark_scheme"].includes(result.kind)) {
     result.capability.reason =
       result.kind === "resource" ? "Booklet for its paper; it is kept, not extracted."
