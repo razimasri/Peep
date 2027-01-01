@@ -6,6 +6,11 @@ A register of the places whose cost grows with the whole library instead of with
 the work being done, most urgent first. Written 1 January 2027 from the code at
 105da35. Nothing here is fixed by this file: change a finding's **Status** when it is.
 
+A **second hunt** the same evening, at 0dd9333, used other methods: the real library worker run on the
+newest backup with its reads counted query by query, the query plan of 582 of the 842 statements found in the
+code, and Hosted's disk watched from outside. It added [19 to 22](#19-opening-a-library-without-a-stored-list-grows-with-its-square),
+raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the most urgent, and corrected some figures.
+
 **How to read the figures**
 
 - *Measured*: run on the backup of 31 December, 16:21 (39 GB, 419,178 questions,
@@ -22,14 +27,19 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 | --- | --- | --- | --- |
 | [1](#1-the-importer-loads-the-whole-list-at-every-start) | Importer loads the whole list at every start | 4 GB of page memory | reached on 1 January; fixed, on Hosted |
 | [2](#2-hosted-export-copies-the-whole-database) | Hosted export copies the whole database | free space on the system SSD | fixed, on Hosted |
-| [3](#3-the-stored-list-is-one-value) | The stored list is one value | 537 million characters | fixed on main |
-| [4](#4-every-save-plans-and-sends-the-whole-waiting-list) | Every save sends the whole waiting list | one message of about 1 GB | fixed on main |
+| [3](#3-the-stored-list-is-one-value) | The stored list is one value | 537 million characters | fixed, on Hosted |
+| [4](#4-every-save-plans-and-sends-the-whole-waiting-list) | Every save sends the whole waiting list | one message of about 1 GB | fixed, on Hosted |
 | [5](#5-the-importer-collects-questions-again-after-dropping-them) | Importer collects questions again after dropping them | 4 GB of page memory | fixed, on Hosted |
-| [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | fixed on main; a first read stays whole |
-| [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | probably now, on Hosted; fixed on main |
+| [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | fixed, on Hosted; a first read stays whole |
+| [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | fixed, on Hosted; short searches and styles are not |
 | [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | fixed, on Hosted |
 | [9](#9-old-runs-are-never-trimmed-and-the-list-carries-them) | Old runs are never trimmed | none of its own; feeds 1 and 3 | – |
-| [10](#10-work-repeated-at-every-importer-start) | Work repeated at every importer start | none; time | fixed on main |
+| [10](#10-work-repeated-at-every-importer-start) | Work repeated at every importer start | none; time | fixed, on Hosted |
+| [15](#15-the-second-reading-of-maths-searches-every-diagnosis) | **Second reading of maths searches every diagnosis, for every 12 papers** | none; disk time | **when the re-reading queue is empty** |
+| [19](#19-opening-a-library-without-a-stored-list-grows-with-its-square) | Opening a library without a stored list grows with its square | time | now, outside Hosted |
+| [20](#20-a-large-syllabus-walks-every-sections-table) | A large syllabus walks the whole table of sections | none; disk time | now |
+| [21](#21-the-importers-planning-list-is-one-text) | The importer's planning list is one text | 537 million characters, 4 GB | about 8× |
+| [22](#22-save-timings-are-not-kept) | Save timings are not kept | none | – |
 | [11](#11-the-daily-backup-copies-and-checks-everything) to [18](#18-smaller-and-later) | Backup, merge and smaller ones | see each | 3× and later |
 
 ## 1. The importer loads the whole list at every start
@@ -109,9 +119,9 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   fixed cost and no row grows without end.
 - **Depends on.** 1 decides who still needs a whole list. A schema change: needs your approval, and older
   lists must stay readable.
-- **Status.** Fixed on main on 1 January 2027, not yet on Hosted ([design](list-in-pieces.md), step 2). The list
+- **Status.** Fixed on main on 1 January 2027, on Hosted since that day; its completed list was checked in a backup ([design](list-in-pieces.md), step 2). The list
   lies in 326 pieces of 2.3 MB at most. A save writes only to the pieces it touches, and nothing
-  tidies the whole. On the backup, a full open took 22 s instead of 36. Hosted changes over during its first
+  tidies the whole. On the backup, a full open took 22 s instead of 36. Hosted changed over during its first
   100 or so saves. What still grows: the full read itself (L1), now piece by piece.
 
 ## 4. Every save plans and sends the whole waiting list
@@ -133,7 +143,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   component table once per answer, not once per document.
 - **Depends on.** `setUpdateFolders`, approved updates and the set-aside list read the whole
   list in the page today; they must be applied in the worker or asked for separately.
-- **Status.** Fixed on main, 1 January 2027; needs a Hosted update. The worker sends the next 200 documents, the counts,
+- **Status.** Fixed on main, 1 January 2027, on Hosted since that day. The worker sends the next 200 documents, the counts,
   and what Activity shows (`planUpdates`): 0.6 MB instead of 97 MB. Planning after a save takes 0.4 s instead of about 1.3 s
   (measured), with the same order, counts, held updates and failures as before on the backup. What remains: the 0.4 s still goes
   through every waiting document, so about 4 s at 10×; the folder list for priorities (0.2 MB) is sent each time.
@@ -174,7 +184,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   at a time, so a tree read holds back the importer's save and your own.
 - **Smallest proper fix.** Keep the tree and fetch only the papers changed since, using the
   save marks the stored list already has. Points: send counts per point, and a point's questions when it opens.
-- **Depends on.** Nothing. **Status.** Fixed on main, 1 January 2027; not yet on Hosted. An open tab
+- **Depends on.** Nothing. **Status.** Fixed on main, 1 January 2027, on Hosted since that day. An open tab
   now asks only for the papers saved since (`treeChanges` in [library-listing.js](../webui/library-listing.js)) and
   redraws only if they changed something shown. After a save of one paper: 2 reads, 0.1 s and a few
   KB for both trees (measured in the browser's reader, with the saved pages still in memory).
@@ -210,7 +220,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   up. Page the review queue, 50 at a time. When a server read times out, say so and offer a narrower
   choice instead of repeating a whole-library read in the browser.
 - **Depends on.** Quick facts for each question: a schema change to approve. The last two need none.
-- **Status.** Fixed on main, 1 January 2027; not yet on Hosted. The review queue comes some 50
+- **Status.** Fixed on main, 1 January 2027, on Hosted since that day. The review queue comes some 50
   questions at a time, in order of paper; all pages together give the same 27,338 questions as the old list. A server
   read that runs out of time (Statistics, schemes of work, both trees) now says so and offers **Try again**, where the
   browser used to start it over; the trees are first tried twice. **Third part** fixed on main the same day: the filter panel
@@ -253,7 +263,8 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 - **Smallest proper fix.** List only the newest run of each document. Then keep the identity and
   versions of an old run for ever, but drop its long diagnostics once nothing shown uses it.
 - **Depends on.** The list change: the reader's version. The trimming: your decision, since
-  run records are provenance. **Status.** Open; [design](list-in-pieces.md) proposed, awaiting your approval.
+  run records are provenance. **Status.** The list now names only the newest run.
+  The shortening is approved and written, and waits until the new list has run well on Hosted for a few days ([design](list-in-pieces.md)).
 
 ## 10. Work repeated at every importer start
 
@@ -274,7 +285,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 - **You would notice.** A busy disk and slow imports after each update.
 - **Smallest proper fix.** Keep "covers read at version N" in the library or the server's settings,
   by document, and look only at documents added since.
-- **Depends on.** Nothing. **Status.** Fixed on main on 1 January 2027, not yet on Hosted.
+- **Depends on.** Nothing. **Status.** Fixed on main on 1 January 2027, on Hosted since that day.
   - Covers: bc7d2d7 has the server keep which were read. Now each start also looks only at originals
     added since, instead of searching the library: 24 reads instead of 8,686, and 3 instead of 2,572 for IB
     reading papers (measured when nothing was added). Progress is kept every 50 covers, so a
@@ -343,14 +354,20 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 
 ## 15. The second reading of maths searches every diagnosis
 
-- **What it does.** To find papers for a second reading, it searches the full diagnostics text of every latest run.
-- **Where.** `opinionScan` at [maintenance.js:393](../webui/whiskers/maintenance.js#L393).
-- **When.** At plans made while no update is waiting. With 62,708 waiting, it rarely runs now;
-  it will start once the queue is empty.
-- **Cost now.** 4.6 s, 36,083 reads, 2.8 GB (measured), about 6 minutes on Hosted (estimated). **At 10×:** an hour.
-- **You would notice.** A disk that is busiest exactly when all work is done.
-- **Smallest proper fix.** Record at saving whether a run has maths to reread, with an index on it.
-- **Depends on.** A schema change, or a mark in the stored list. **Status.** Open.
+- **What it does.** To find papers for a second reading, it searches the full diagnostics text of every latest
+  run. It takes the first 12 papers found, and searches everything again for the next 12.
+- **Where.** `opinionScan` at [maintenance.js:461](../webui/whiskers/maintenance.js#L461), with its limit of 12;
+  asked for in `plan` and repeated after each batch is saved in `opinionTurn`, [whiskers.js:358](../webui/whiskers.js#L358).
+- **When.** Only while no update is waiting, so hardly ever today. Once the queue is empty: after every 12 papers
+  or ten minutes of second readings, and after every other save. The reader it needs is installed on Hosted.
+- **Cost now.** One search: 10.5 s, 52,606 reads, 4.3 GB (measured, SSD), about 7 minutes on Hosted (estimated).
+  If all of the roughly 38,000 papers get a second reading, that is about 3,200 searches: some **two weeks of disk time** for the
+  searching alone (calculated from that estimate). **At 10×:** each search over an hour, and ten times as many of them.
+- **You would notice.** The disk is busiest exactly when all work is done, and imports are slow then.
+- **Smallest proper fix.** Keep the list of papers still to read between plans and update it with the papers
+  saved since, as `assess` already does. Then one search per importer start remains. To remove that too,
+  record at saving whether a run has its second reading.
+- **Depends on.** Nothing for the first; a mark on each run for the second. **Status.** Open. Best done before the queue is empty.
 
 ## 16. Deleting a parent row searches whole tables
 
@@ -385,22 +402,72 @@ Each grows with the library but is cheap today or rarely run.
 | Files list: **Recording** and **Source PDF** walk documents until they find a page | [question-catalogue.js:59](../webui/question-catalogue.js#L59) | 3,255 and 1,734 reads (measured), against a 2.5 s limit: may already time out on Hosted | index on the kind of file |
 | Weekly backup of originals looks at every file, and starts over if stopped | [originals-worker.mjs:50](../tools/hosted/originals-worker.mjs#L50) | 52 minutes for 71,005 new files (recorded) → about 9 hours | continue from the last file |
 | Scheme of work reads every addition since the last backup | [scheme-from-backup.mjs](../tools/hosted/scheme-from-backup.mjs) | now only the IDs each save changed, at most 10,000 saves | done with 3 |
-| Searches of one or two letters read all stored wording | `searchClause`, [question-search.js:162](../webui/question-search.js#L162) | not timed | ask for three letters |
+| Statistics for a search of one or two letters | `searchClause`, [question-search.js:162](../webui/question-search.js#L162) | "ab": 44 s, 73,726 reads, 5.2 GB (measured); stopped after 55 s on Hosted | ask for three letters |
+| **Read styles and difficulty** in Statistics, with nothing chosen | [question-statistics.js](../webui/question-statistics.js) | not finished after 75 s on the SSD (measured); cannot finish on Hosted | offer it only for one syllabus |
+| Recordings waiting in `import/` are read whole when heard, and again when imported | [listen-worker.mjs](../tools/hosted/listen-worker.mjs) | 668 files, 17 GB waiting; 640 of 763 MB read from the library's disk in one minute (measured). Ends with the backlog | – |
 | "Outside the syllabus" marks: every tag file is searched at each opened question | `outsideMarks`, [syllabus-tags.js:159](../webui/syllabus-tags.js#L159) | 123 reads the first time, then none (measured); grows with tag files | index, or marks stored by question |
 | Export dialog counts all questions | [library-export.js:55](../webui/library-export.js#L55) | 767 reads (measured) → 7,700 | use the tree's counts |
 | `tools/whiskers.mjs coverage` holds every figure question's run in memory | [whiskers.mjs](../tools/whiskers.mjs) | by hand only; not timed | handle one document at a time |
 | Hosted restarts an importer silent for 5 minutes, whatever it is doing | [import-worker.mjs:166](../tools/hosted/import-worker.mjs#L166) | a slow start (1, 10) could be stopped and repeated for ever | report progress while opening |
 
+## 19. Opening a library without a stored list grows with its square
+
+- **What it does.** When a library is read whole from its tables, one query compares every run with every document's
+  latest run, without an index to help. Twice the library is four times the work.
+- **Where.** `readSources` at [browse-questions.js:263](../webui/browse-questions.js#L263), the join named `latest`.
+- **When.** A library opened whole with no current stored list: in Web, after a new reader version, or once after
+  a save that could not keep the list. Hosted's importer and its tabs do not take this path. Reading one syllabus uses the same query on few documents; that is fast.
+- **Cost now.** 4½ minutes of computing for the whole library, nearly all in this query; 3.7 s for the first 10,000
+  documents and 23 s for 20,000, and in the browser's engine 11 and 48 s (measured). **At 10×:** many hours.
+- **You would notice.** "Reading the library: extraction records" that does not move.
+- **Smallest proper fix.** Ask for each document's latest run through the index that exists. One line: 3.2 s for the whole library, and
+  the same rows for the first 10,000 documents (measured).
+- **Depends on.** Nothing. **Status.** Open.
+
+## 20. A large syllabus walks every section's table
+
+- **What it does.** Reading the questions of a large syllabus looks up their printed sections by walking through
+  the links of all papers in the library. For a small syllabus the database picks the right way by itself.
+- **Where.** `sectionByRevision` in `readQuestions`, [browse-questions.js:464](../webui/browse-questions.js#L464).
+- **When.** A scheme of work, or a library opened at chosen syllabuses, for a syllabus such as 0580 or 9709. Hosted
+  mostly reads schemes of work from the backup on the SSD, so there it costs a second or two.
+- **Cost now.** 13,639 reads and 0.9 GB for 0580, and the same for 9709; 0610 does not do it (measured). That is two thirds of all reads for
+  such a syllabus. About 2 minutes where the library's own disk is read (estimated). **At 10×:** ten times.
+- **Smallest proper fix.** Start from the papers asked for: 449 reads, same result (measured).
+- **Depends on.** Nothing. **Status.** Open.
+
+## 21. The importer's planning list is one text
+
+- **What it does.** At its start the importer gets one text with every question paper and mark scheme, and unpacks it at once.
+- **Where.** `planFrom` at [library-worker.js:264](../webui/library-worker.js#L264); made by [planning-list.js](../webui/planning-list.js).
+  The server makes it again each hour and at each importer start.
+- **Cost now.** 62 MB of text for 69,432 documents (finding 1 recorded 39 MB) and 484 MB of memory until the first
+  plan, then 121 MB for as long as the importer runs (measured). **At 10×:** 620 MB and about 5 GB.
+- **Limit.** One text holds 537 million characters: about 8.6 times today. The page's 4 GB comes at about the same size (calculated).
+- **You would notice.** Nothing until then; after that the importer falls back to the stored list, which needs more memory still.
+- **Smallest proper fix.** Send it in parts and assess each part as it arrives, keeping only the result.
+- **Depends on.** Nothing. **Status.** Open; not urgent.
+
+## 22. Save timings are not kept
+
+- **What it does.** The importer times every save by its stages, but only the last 12 are held, for a page that happens
+  to be open. Nothing reaches the server's log, so every Hosted time in this register is an estimate.
+- **Where.** `endJob` in [hosted-performance.js](../webui/hosted-performance.js).
+- **Smallest proper fix.** Have the server write each finished line to its log (one short line a save).
+- **Why here.** It costs nothing by itself. Without it, slow growth shows only once something stops. **Status.** Open.
+
 ## What I checked and found sound
 
 - **First page, one question, one syllabus.** The first page is 62 reads; the total comes from a stored count.
-- **One save.** Reading back one saved paper takes 97 to 127 reads. Keeping the list current takes 112 to 175 reads and
+- **One save.** Preparing a re-read paper takes about 430 to 580 reads, and a small source such as an insert 54 to 227 (measured in the second hunt, three papers). Reading back one saved paper takes 97 to 127 reads. Keeping the list current takes 112 to 175 reads and
   under 0.1 MB. Changes since the last 60 saves take 0.09 s. None of it grows with the library.
 - **Saving on Hosted.** Only changed pages are sent and written
   ([sqlite-writer.c](../tools/hosted/sqlite-writer.c)).
 - **Word search of three letters or more**, with its exact total: 10 to 281 reads, even for "the" with
   263,750 matches. It has room before its 1.5 s limit.
-- **Choosing what changed after a save** (`assess`): 16 reads. Only sending the result is wrong (4).
+- **Planning after a save**: 111 reads and 0.2 s, nearly all to read the 744 failed updates. The importer's first plan: 1,039 reads.
+- **The new exam code** (parallel papers, duplicates, checks before printing) compares only the questions offered for the exam.
+- **Tag choices, names, export dialog, directories and the series list**: 20 to 960 reads each. They grow, slowly.
 - **Exams and the scheme of work on Hosted** read only their own papers and syllabuses.
 - **Reports, thresholds and difficulty** read what is new, or one syllabus.
 - **Syllabus directory** (68 reads) and **file subjects** (214 reads).
@@ -413,13 +480,14 @@ Each grows with the library but is cheap today or rarely run.
 
 ## What I did not check
 
-- **Hosted's real times.** I did not open the live library. Every Hosted time here is estimated.
+- **Hosted's real times.** I did not open the live library. Every Hosted time here is estimated ([22](#22-save-timings-are-not-kept)). Seen from
+  outside during the second hunt: its disk was busy for 72 to 91 of every 100 seconds while recordings were heard and imported.
 - Whether the importer opened after the 10:33 update of 1 January, and why the list is not tidied (3).
 - The cause of the three silence restarts.
 - Real timings of an export, a merge, `coverage` and searches of one or two letters. How much the server
   keeps in memory between reads.
 - The debugger's internals, `report-trends.js`, `threshold-stats.js` and `statistics-demand.js` line by line.
-- The exam-builder changes not yet committed in the main checkout.
+- 260 statements put together while running, which the query-plan check could not read.
 - `build-listener.sh`, `build-writer.sh`, `desktop-launch.sh` and `tools/serve.mjs`.
 
 ## Order I would fix them in
@@ -427,9 +495,10 @@ Each grows with the library but is cheap today or rarely run.
 1. **12, 8 and 2**: done on 1 January.
 2. **1, 5 and 4**: done on 1 January.
 3. **6**, and the review queue and slow reads of **7**: done on 1 January.
-4. **3**: done on 1 January. **9** is not decided ([design](list-in-pieces.md), part B).
+4. **3**: done on 1 January. **9** is approved and waits ([design](list-in-pieces.md), part B).
 5. **10**: done on 1 January.
-6. **11 and 13** before the library reaches 100 GB. The rest when touched.
+6. **15** before the re-reading queue is empty. With it **19** and **20**, a few lines each, and **22**.
+7. **11 and 13** before the library reaches 100 GB. The rest when touched.
 
 ## Proposed rule for AGENTS.md (not added)
 
