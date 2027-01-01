@@ -93,7 +93,10 @@ export async function showStatistics(scope, expected, { read, items, bank }) {
       status.textContent = `${number(stats.total)} matching questions · ${number(stats.papers)} distinct papers · ${number(stats.marks)} known marks`;
       if (!tabs.childElementCount) for (const name of ["Overview", "History & gaps", "Styles & difficulty", "Blueprint"])
         tabs.append(button(name, () => { selected = name; draw(); }));
-    } catch (error) { status.textContent = "Could not calculate statistics. " + error.message; }
+    } catch (error) {
+      status.textContent = "Could not calculate statistics. " + error.message;
+      if (error.name === "TooSlow" && !deep) status.append(" ", button("Try again", () => { status.textContent = "Counting all matching questions…"; void load(false); }));
+    }
     finally {
       work.done();
       loading = false;

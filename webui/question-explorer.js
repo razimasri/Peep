@@ -224,7 +224,8 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     }, (error) => {
       if (pointsReading !== reading) return;
       pointsReading = undefined;
-      status.textContent = `Could not read the syllabus points. ${error.message}`;
+      status.textContent = `Could not read the syllabus points. ${error.message} `;
+      status.append(button("Try again", readPagedPoints));
     });
   }
   function readPagedTree() {
@@ -246,7 +247,8 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     }, (error) => {
       if (treeReading !== reading) return;
       treeReading = undefined;
-      status.textContent = `Could not read the papers. ${error.message}`;
+      status.textContent = `Could not read the papers. ${error.message} `;
+      status.append(button("Try again", readPagedTree));
     });
   }
   // A paper of the paged tree counts for its questions.

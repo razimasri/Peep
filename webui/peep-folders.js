@@ -375,7 +375,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       prepareReadingChoice: (file, choice) => library.ask("chooseReading", { file, choice }),
       questionFlags: (question) => view("questionFlags", { question }),
       questionChecks: (question) => view("questionChecks", { question }),
-      reviewQueue: () => background("reviewQueue", {}),
+      reviewQueue: after => background("reviewQueue", { after }),
       interpretations: (revision) => view("interpretations", { revision }),
       // Remembered in this browser; read again in full after a week, for documents
       // whose identity was corrected.

@@ -148,8 +148,14 @@ export function readCataloguePage(db, { snapshot, limit, move, aroundId, after, 
 }
 
 // Reads that stand by themselves, whichever save they meet.
-const LONG_READS = ["scheme", "facts", "statistics"];
-export async function hostedCatalogue(remote, operation) {
+const LONG_READS = ["scheme", "facts", "statistics"], TREES = ["papers", "points"];
+// A read the server could not finish in its time. The browser does not start it
+// over: the same read over the network takes far longer and holds saves back.
+const tooSlow = (operation) => Object.assign(new Error(operation === "statistics"
+  ? "The server could not count this many questions in time. Choose a syllabus or year first, or try again: a second try is often quicker."
+  : "The server took too long to read this. A second try is often quicker."), { name: "TooSlow" });
+// again: the second try of a tree, which the server's memory now partly holds.
+export async function hostedCatalogue(remote, operation, again = false) {
   if (!remote || !new URLSearchParams(globalThis.location?.search).has("hostedCatalogue")) return null;
   const suffix = /(?:^|\/)database\/bank\.sqlite$/;
   if (!suffix.test(remote.path)) return null;
@@ -159,7 +165,7 @@ export async function hostedCatalogue(remote, operation) {
       headers: { "X-Peep-Client": remote.client, "X-Peep-Namespace": remote.namespace ?? "",
         "X-Peep-Version": remote.version, "Content-Type": "application/json" },
       body: JSON.stringify(operation),
-      signal: AbortSignal.timeout(operation.operation === "matches" ? 10000 : ["papers", "points"].includes(operation.operation) ? 20000 : LONG_READS.includes(operation.operation) ? 60000 : 4000)
+      signal: AbortSignal.timeout(operation.operation === "matches" ? 10000 : TREES.includes(operation.operation) ? 20000 : LONG_READS.includes(operation.operation) ? 60000 : 4000)
     });
     if (response.status === 409) {
       const error = await response.json();
@@ -167,13 +173,20 @@ export async function hostedCatalogue(remote, operation) {
       return null;
     }
     if (!response.ok) {
+      const slow = response.status === 504;
       await response.body?.cancel();
+      if (slow) throw tooSlow(operation.operation);
       return null;
     }
     const result = await response.json();
     return result?.version === remote.version || LONG_READS.includes(operation.operation) ? result : null;
   } catch (error) {
     if (error.name === "LibraryChanged") throw error;
+    const tree = TREES.includes(operation.operation);
+    if (["TooSlow", "TimeoutError"].includes(error.name) && (tree || LONG_READS.includes(operation.operation))) {
+      if (tree && !again) return hostedCatalogue(remote, operation, true);
+      throw tooSlow(operation.operation);
+    }
     return null;
   }
 }

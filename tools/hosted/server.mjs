@@ -243,6 +243,8 @@ let cataloguePending = false;
 // its reader takes SQLite's own shared lock, and a save it meets is sent again.
 // The last one is kept in the configuration folder, never in the library.
 const overviews = new Map();
+// A reader stopped at its time limit, not for an answer too long or a fault.
+const late = error => error.killed && error.code == null;
 // Nor is the list the importer plans from (webui/planning-list.js).
 const KEPT = { overview:'catalogue-', planning:'planning-' };
 function longData(rel, request) {
@@ -257,6 +259,7 @@ function longData(rel, request) {
           { timeout:request.operation === 'planning' ? 600000 : keep ? 180000 : 55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
           if (!error) return resolve(stdout);
           console.error(`Hosted catalogue ${request.operation}: ` + (stderr.toString().trim().slice(-500) || error.message));
+          if (!keep && late(error)) return reject(fail(504, 'The server could not read these questions in time.'));
           reject(fail(503, keep ? 'The server could not read the catalogue. Try Refresh catalogue in a minute.' : 'The server could not read these questions.'));
         });
         child.stdin.on('error', () => {});
@@ -331,7 +334,7 @@ async function hostedCatalogue(req, res, rel) {
       const result = await new Promise((resolve, reject) => {
         const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
           { timeout:query.operation === 'matches' ? 8000 : ['papers', 'points'].includes(query.operation) ? 15000 : 2500, killSignal:'SIGKILL', maxBuffer:32 * 1024 * 1024 }, (error, stdout) => {
-          if (error) return reject(fail(503, 'Hosted catalogue unavailable.'));
+          if (error) return reject(late(error) ? fail(504, 'The server could not read this in time.') : fail(503, 'Hosted catalogue unavailable.'));
           try { resolve(JSON.parse(stdout)); }
           catch { reject(fail(503, 'Hosted catalogue unavailable.')); }
         });

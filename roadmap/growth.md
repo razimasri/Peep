@@ -26,7 +26,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 | [4](#4-every-save-plans-and-sends-the-whole-waiting-list) | Every save sends the whole waiting list | one message of about 1 GB | fixed on main |
 | [5](#5-the-importer-collects-questions-again-after-dropping-them) | Importer collects questions again after dropping them | 4 GB of page memory | fixed, on Hosted |
 | [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | fixed on main; a first read stays whole |
-| [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | probably now, on Hosted |
+| [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | probably now, on Hosted; review queue and slow reads fixed on main |
 | [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | fixed, on Hosted |
 | [9](#9-old-runs-are-never-trimmed-and-the-list-carries-them) | Old runs are never trimmed | none of its own; feeds 1 and 3 | – |
 | [10](#10-work-repeated-at-every-importer-start) | Work repeated at every importer start | none; time | – |
@@ -185,8 +185,8 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   Statistics over everything does the same. The review queue (developer mode) lists every diagram not yet judged, with no end.
 - **Where.** `queryWindow` with `facets` in [question-window.js:44](../webui/question-window.js#L44),
   asked for at [question-explorer.js:800](../webui/question-explorer.js#L800);
-  [question-statistics.js:10](../webui/question-statistics.js#L10); `reviewQueue` at
-  [library-worker.js:1102](../webui/library-worker.js#L1102).
+  [question-statistics.js:10](../webui/question-statistics.js#L10); `reviewQueue` in
+  [review-queue.js](../webui/review-queue.js).
 - **When.** On your click. An active filter is counted again from the start after each refresh.
 - **Cost now.**
 
@@ -195,7 +195,8 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   | Filter panel, half the library | 20 s | 23,178 | 4 min |
   | Filter panel, all | about 42 s (calculated) | 48,000 | 8 min |
   | Statistics, all questions | 23 s | 16,216 | 2½ min |
-  | Review queue | stopped at 58 s | not known | many minutes |
+  | Review queue, before | stopped at 58 s | not known | many minutes |
+  | Review queue, first 50 now | 0.8 s | 554 | 6 s |
 
   **At 10×:** ten times each.
 - **Limit.** Statistics has 55 seconds on the server, then starts over in the browser. Any read in the browser
@@ -206,7 +207,11 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
   up. Page the review queue, 50 at a time. When a server read times out, say so and offer a narrower
   choice instead of repeating a whole-library read in the browser.
 - **Depends on.** A small summary table: a schema change to approve. The last two need none.
-- **Status.** Open. L1 records the filter (27,559 reads at 267,397 questions) and the review queue.
+- **Status.** Two of three parts fixed on main, 1 January 2027; not yet on Hosted. The review queue comes some 50
+  questions at a time, in order of paper; all pages together give the same 27,338 questions as the old list. A server
+  read that runs out of time (Statistics, schemes of work, both trees) now says so and offers **Try again**, where the
+  browser used to start it over; the trees are first tried twice. **Still open:** the filter panel, and Statistics over everything,
+  which still visit every question and wait for the summary table. L1 records the filter (27,559 reads at 267,397 questions).
 
 ## 8. Three clicks still load the whole library into a tab
 
@@ -409,7 +414,7 @@ Each grows with the library but is cheap today or rarely run.
 
 1. **12, 8 and 2**: done on 1 January.
 2. **1, 5 and 4**: done on 1 January.
-3. **6**: done on 1 January. Next, the last two parts of **7**.
+3. **6**, and the review queue and slow reads of **7**: done on 1 January.
 4. **3 and 9** in one schema change, well before one million questions.
 5. **10**, then the summary table of 7.
 6. **11 and 13** before the library reaches 100 GB. The rest when touched.

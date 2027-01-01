@@ -74,6 +74,8 @@ function json(res, data, status = 200) { res.writeHead(status, { 'Content-Type':
 
 // Bounded reads by Hosted's own native SQLite workers, a few at a time.
 let reading = 0;
+// A reader stopped at its time limit, not for an answer too long or a fault.
+const late = error => error.killed && error.code == null;
 async function read(req, worker, request, timeout, maxBuffer) {
   const copy = await database(req.headers['x-peep-version'] || 'none');
   if (reading >= 4) throw fail(503, 'Peep Shared is busy. Try again.');
@@ -83,7 +85,7 @@ async function read(req, worker, request, timeout, maxBuffer) {
       const child = execFile(process.execPath, [fileURLToPath(new URL(worker, import.meta.url))],
         { timeout, killSignal:'SIGKILL', maxBuffer }, (error, stdout) => {
           try { if (error) throw error; done(JSON.parse(stdout)); }
-          catch { reject(fail(503, 'Peep Shared could not read that in time.')); }
+          catch { reject(fail(error && late(error) ? 504 : 503, 'Peep Shared could not read that in time.')); }
         });
       child.stdin.on('error', () => {});
       child.stdin.end(JSON.stringify({ file:copy.path, ...request }));
@@ -129,7 +131,7 @@ async function scheme(req, res, request) {
     const data = await new Promise((done, reject) => {
       const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
         { timeout:55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout) =>
-          error ? reject(fail(503, 'Peep Shared could not read these questions.')) : done(stdout));
+          error ? reject(fail(late(error) ? 504 : 503, 'Peep Shared could not read these questions.')) : done(stdout));
       child.stdin.on('error', () => {});
       child.stdin.end(JSON.stringify({ file:copy.path, request }));
     });

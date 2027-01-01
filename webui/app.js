@@ -102,15 +102,22 @@ async function renderReview() {
   }
   count.textContent = "Loading…";
   let queue;
+  const reading = lists.reading = {};
   try { queue = await bank.reviewQueue(); } catch (error) {
+    if (lists.reading !== reading) return;
     count.textContent = "";
     lists.replaceChildren(element("p", "Could not read the review queue: " + (error?.message ?? error), "empty-state"));
     return;
   }
-  if (bank !== saved) return;
-  const section = (title, note, items, detail) => {
+  if (bank !== saved || lists.reading !== reading) return;
+  showReview(bank, queue, reading);
+}
+// The queue read so far; Show more adds the next papers' questions.
+function showReview(bank, queue, reading) {
+  const lists = $("review-lists"), count = $("review-count"), partial = queue.after != null ? "+" : "";
+  const section = (title, note, items, detail, more = "") => {
     const box = element("section", "", "review-group");
-    box.append(element("h2", `${title} (${items.length})`), element("p", note, "muted"));
+    box.append(element("h2", `${title} (${items.length}${more})`), element("p", note, "muted"));
     if (!items.length) { box.append(element("p", "None.", "empty-state")); return box; }
     const list = element("ol", "", "review-list");
     for (const entry of items) {
@@ -125,10 +132,26 @@ async function renderReview() {
   };
   const circuits = queue.charts.filter(entry => /\b(?:circuit|logic|venn|tree|molecule|electrons|pedigree|optics|geometry|forces|field|wave|pie|panel|chromatogram|particles|stem_leaf)\b/.test(entry.kind));
   const charts = queue.charts.filter(entry => entry.kind.split(",").some(kind => !["circuit", "logic", "venn", "tree", "molecule", "electrons", "pedigree", "optics", "geometry", "forces", "field", "wave", "pie", "panel", "chromatogram", "particles", "stem_leaf"].includes(kind)));
-  count.textContent = `${queue.charts.length} to judge`;
+  count.textContent = `${queue.charts.length}${partial} to judge`;
+  const more = element("p", "", "review-more muted"), next = button("Show more", async () => {
+    next.disabled = true;
+    try {
+      const page = await bank.reviewQueue(queue.after);
+      if (bank !== saved || lists.reading !== reading) return;
+      const top = lists.closest(".work-view")?.scrollTop;
+      showReview(bank, { ...queue, ...page, charts: [...queue.charts, ...page.charts] }, reading);
+      if (top != null) lists.closest(".work-view").scrollTop = top;
+      lists.querySelector(".review-more button")?.focus({ preventScroll: true });
+    } catch (error) {
+      next.disabled = false;
+      notify(`Could not read more of the review queue. ${error.message}`);
+    }
+  });
+  if (partial) more.append(next, ` Read so far: ${queue.charts.length.toLocaleString()} questions, down to ${queue.year}.`);
   lists.replaceChildren(
-    section("Charts to judge", "Complete chart readings on the revision each question shows, not yet checked or flagged. Cambridge IGCSE and IB DP first, newest first.", charts, e => e.kind),
-    section("Diagrams to judge", "Complete circuit, logic gate, Venn diagram, probability tree, displayed formula, electron diagram, pedigree, ray diagram, field diagram, wave diagram, pie chart, stem-and-leaf diagram, particle diagram, text box, chromatogram, force diagram and geometry figure readings, in the same order. Compare the symbols, lines, names and values with Paper.", circuits, e => /\boptics\b/.test(e.kind) ? "ray diagram" : /\bfield\b/.test(e.kind) ? "field diagram" : /\bwave\b/.test(e.kind) ? "wave diagram" : /\bpie\b/.test(e.kind) ? "pie chart" : /\bpanel\b/.test(e.kind) ? "text box" : /\bchromatogram\b/.test(e.kind) ? "chromatogram" : /\bparticles\b/.test(e.kind) ? "particle diagram" : /\bstem_leaf\b/.test(e.kind) ? "stem-and-leaf diagram" : /\bforces\b/.test(e.kind) ? "force diagram" : /\bgeometry\b/.test(e.kind) ? "geometry figure" : /\bpedigree\b/.test(e.kind) ? "pedigree" : /\belectrons\b/.test(e.kind) ? "electron diagram" : /\bmolecule\b/.test(e.kind) ? "displayed formula" : /\btree\b/.test(e.kind) ? "probability tree" : /\bvenn\b/.test(e.kind) ? "Venn diagram" : /\blogic\b/.test(e.kind) ? "logic gates" : "circuit"),
+    section("Charts to judge", "Complete chart readings on the revision each question shows, not yet checked or flagged. Cambridge IGCSE and IB DP first, newest first.", charts, e => e.kind, partial),
+    section("Diagrams to judge", "Complete circuit, logic gate, Venn diagram, probability tree, displayed formula, electron diagram, pedigree, ray diagram, field diagram, wave diagram, pie chart, stem-and-leaf diagram, particle diagram, text box, chromatogram, force diagram and geometry figure readings, in the same order. Compare the symbols, lines, names and values with Paper.", circuits, e => /\boptics\b/.test(e.kind) ? "ray diagram" : /\bfield\b/.test(e.kind) ? "field diagram" : /\bwave\b/.test(e.kind) ? "wave diagram" : /\bpie\b/.test(e.kind) ? "pie chart" : /\bpanel\b/.test(e.kind) ? "text box" : /\bchromatogram\b/.test(e.kind) ? "chromatogram" : /\bparticles\b/.test(e.kind) ? "particle diagram" : /\bstem_leaf\b/.test(e.kind) ? "stem-and-leaf diagram" : /\bforces\b/.test(e.kind) ? "force diagram" : /\bgeometry\b/.test(e.kind) ? "geometry figure" : /\bpedigree\b/.test(e.kind) ? "pedigree" : /\belectrons\b/.test(e.kind) ? "electron diagram" : /\bmolecule\b/.test(e.kind) ? "displayed formula" : /\btree\b/.test(e.kind) ? "probability tree" : /\bvenn\b/.test(e.kind) ? "Venn diagram" : /\blogic\b/.test(e.kind) ? "logic gates" : "circuit", partial),
+    ...(partial ? [more] : []),
     section("Flagged", "Open problem reports, newest first.", queue.flagged, e => e.note),
     section("Checked", "Standing checks: Native matched Paper on the checked revision.", queue.checked, e => e.created));
 }
