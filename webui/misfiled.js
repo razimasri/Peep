@@ -23,12 +23,15 @@ const separable = (db, scheme) => !rows(db, `SELECT 1 FROM mark_scheme ms JOIN e
 // paperVariant "RE"). A paper whose place as a reading paper is taken stays.
 // Where the question paper is on one skill and its scheme on the other, the
 // scheme also leaves the paper (detach) and waits for its own
-// (scheme-links.js joinWaitingSchemes).
-export function readingPapers(db) {
+// (scheme-links.js joinWaitingSchemes). through: only papers with an original
+// added after that one.
+export function readingPapers(db, through = 0) {
   const papers = new Map();
   for (const [id, path, sha256, document, kind, text, paper] of rows(db, `SELECT l.id, l.relative_path, l.sha256, d.id, d.kind, d.metadata_json, pd.paper_id
-      FROM local_file l JOIN document d ON d.file_id=l.id JOIN paper_document pd ON pd.document_id=d.id
-      WHERE l.relative_path GLOB 'IBO/*_[qm][ps]_?P2*' AND l.relative_path NOT GLOB '*P2_TZ*' AND l.relative_path NOT GLOB '*P2_RE*'`)) {
+      FROM ${through ? `(SELECT DISTINCT x.paper_id FROM local_file n CROSS JOIN document y ON y.file_id=n.id CROSS JOIN paper_document x ON x.document_id=y.id WHERE n.id>?) later
+        CROSS JOIN paper_document pd ON pd.paper_id=later.paper_id CROSS JOIN document d ON d.id=pd.document_id CROSS JOIN local_file l ON l.id=d.file_id`
+        : "local_file l JOIN document d ON d.file_id=l.id JOIN paper_document pd ON pd.document_id=d.id"}
+      WHERE l.relative_path GLOB 'IBO/*_[qm][ps]_?P2*' AND l.relative_path NOT GLOB '*P2_TZ*' AND l.relative_path NOT GLOB '*P2_RE*'`, through ? [through] : [])) {
     if (!papers.has(paper)) papers.set(paper, []);
     const metadata = { ...JSON.parse(text || "{}"), variant_option: null };
     papers.get(paper).push({ id, path, sha256, document, paper, kind, skill: isReading(metadata) ? "reading" : skill(metadata) === "listening" ? "listening" : null,
@@ -70,15 +73,19 @@ export function languageCourses(db) {
 // prints decides, and pre-release material, which a notice about it can pass
 // for: read again when identification changes. So are languageCourses
 // (course) and threshold sheets under an identity some cover misprints (flaw).
-export function namedOtherwise(db) {
+// through, again: of the others, only originals added after that one, and these, by ID.
+// Courses come first, the rest in the order they were added.
+export function namedOtherwise(db, { through = 0, again = [] } = {}) {
+  const from = through ? "(SELECT id FROM local_file WHERE id>? UNION SELECT value FROM json_each(?)) n CROSS JOIN local_file l ON l.id=n.id CROSS JOIN document d ON d.file_id=l.id" : "document d JOIN local_file l ON l.id=d.file_id";
+  const params = through ? [through, JSON.stringify(again)] : [];
   const courses = new Map(languageCourses(db).map(({ name, move: { id, path, sha256 } }) => [id, { id, path, sha256, name, course: true }]));
-  const flawed = rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename, d.metadata_json FROM document d JOIN local_file l ON l.id=d.file_id
-      WHERE d.kind='grade_threshold' AND d.metadata_json IS NOT NULL`)
+  const flawed = rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename, d.metadata_json FROM ${from}
+      WHERE d.kind='grade_threshold' AND d.metadata_json IS NOT NULL`, params)
     .filter(([, , , , text]) => maybeFlawed(JSON.parse(text))).map(([id, path, sha256, name]) => ({ id, path, sha256, name, flaw: true }));
-  return [...courses.values(), ...flawed, ...rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM local_file l JOIN document d ON d.file_id=l.id
-      WHERE d.kind IN ('question_paper', 'pre_release_material') AND l.relative_path GLOB 'Cambridge/*' AND l.media_type='application/pdf' ORDER BY l.id`)
+  return [...courses.values(), ...[...flawed, ...rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM ${from}
+      WHERE d.kind IN ('question_paper', 'pre_release_material') AND l.relative_path GLOB 'Cambridge/*' AND l.media_type='application/pdf'`, params)
     .filter(([, , , name]) => parseFileName(name)?.type !== "qp")
-    .map(([id, path, sha256, name]) => ({ id, path, sha256, name }))];
+    .map(([id, path, sha256, name]) => ({ id, path, sha256, name }))].sort((a, b) => a.id - b.id)];
 }
 
 // What those found to be material of their paper become. found: [{ id, sha256,

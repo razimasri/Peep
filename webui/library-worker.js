@@ -924,7 +924,8 @@ const operations = {
   // mark schemes without a paper whose own paper is in the library.
   // found: originals whose covers were read again and give another place; then
   // { moves, held } of those alone (misfiled.js materialMoves).
-  async misfiled({ file, limit, found }) {
+  // through: reading papers only as for readingPapers.
+  async misfiled({ file, limit, found, through }) {
     const { db } = await openFile(file);
     try {
       const free = ({ to }) => to && !rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [to]).length;
@@ -937,13 +938,17 @@ const operations = {
         .map(([id, path, sha256]) => ({ id, path, sha256, to: refiledPath(path) }))
         .filter(free);
       // A waiting scheme's file stays where it is: no `to`.
-      return [...qualification, ...readingPapers(db).filter(free), ...waitingSchemes(db).map(({ path }) => ({ path }))].slice(0, limit);
+      return [...qualification, ...readingPapers(db, through).filter(free), ...waitingSchemes(db).map(({ path }) => ({ path }))].slice(0, limit);
     } finally { db.close(); }
   },
   // Stored question papers whose filenames do not call them one.
-  async namedOtherwise({ file }) {
+  async namedOtherwise({ file, since }) {
     const { db } = await openFile(file);
-    try { return namedOtherwise(db); } finally { db.close(); }
+    try { return namedOtherwise(db, since); } finally { db.close(); }
+  },
+  async lastOriginal({ file }) {
+    const { db } = await openFile(file);
+    try { return rows(db, "SELECT max(id) FROM local_file")[0][0] ?? 0; } finally { db.close(); }
   },
   // Record filed syllabus PDFs as documents of the library, once the files are in
   // place: [{ sha256, filename, path, size }]. Readings of them link to the document.

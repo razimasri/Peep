@@ -143,8 +143,7 @@ rule out: they store neither their fonts nor every glyph looked up. Runs made fr
 now on store both, so a later font change can be narrower.
 
 Open: a failed paper is tried again after any version bump, also one that
-cannot affect it. The viewed-papers list is lost when the Hosted importer or
-server restarts (priority folders persist).
+cannot affect it.
 
 **Re-extracting one paper is slow** (owner, 24 December 2026). The unit of work is
 a whole paper, even when one question needs the change.

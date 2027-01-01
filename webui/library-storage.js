@@ -902,12 +902,14 @@ export function publishListing(bank) {
 // in one save, then the old files. A stop at any point leaves every path the
 // library holds with its file. Resolves to the number moved.
 export async function refileOriginals(bank, batch = 50) {
-  const refused = new Set();
+  if (!bank.id || !bank.dbHandle || !bank.handle) return 0;
+  const refused = new Set(), note = await coversRead(bank.id), last = await bank.lastOriginal(await bank.dbHandle.getFile());
   let moved = 0;
   for (let more = true; more && !bank.closed;) {
     more = await moveOriginals(bank, async (baseline) =>
-      (await bank.misfiled(baseline, batch + refused.size)).filter(({ path }) => !refused.has(path)), refused, (count) => { moved += count; });
+      (await bank.misfiled(baseline, batch + refused.size, undefined, note.placed)).filter(({ path }) => !refused.has(path)), refused, (count) => { moved += count; });
   }
+  if (!bank.closed && !refused.size) await note.keep({ placed: last });
   if (moved) console.log(`Peep moved ${moved} originals to where they belong`);
   return moved;
 }
@@ -965,6 +967,26 @@ function moveBatch(bank, choose, refused, done) {
   }));
 }
 
+// What this identification has looked at, kept outside the library, so that
+// opening it again looks only at originals added since, and a pass that was
+// stopped goes on where it was. By the ID of originals: placed, those whose
+// places refileOriginals checked; through, those refileMaterial read; again,
+// those of them to try once more. files: the hashes of the courses' covers read.
+async function coversRead(id) {
+  const key = "peep:covers-read:" + id, version = components.metadata.version;
+  let note;
+  try { note = keptCovers ? await keptCovers.read() : JSON.parse(localStorage.getItem(key)); } catch { /* Looked at again. */ }
+  const { through = 0, placed = 0, files = [], again = [] } = note?.version === version ? note : {};
+  const held = { through, placed, files, again };
+  return Object.assign(held, { async keep(changed) {
+    const before = JSON.stringify(held);
+    if (JSON.stringify(Object.assign(held, changed)) === before) return;
+    try {
+      if (keptCovers) await keptCovers.write({ version, ...held }); else localStorage.setItem(key, JSON.stringify({ version, ...held }));
+    } catch { /* Looked at again next time. */ }
+  } });
+}
+
 // Teachers' notes, cards and inserts stored as question papers by an earlier
 // identification: once for each of its versions, the covers of question papers
 // whose filenames do not call them one are read again, one at a time and
@@ -976,40 +998,46 @@ function moveBatch(bank, choose, refused, done) {
 export async function refileMaterial(bank, batch = 50) {
   const { id, dbHandle, handle } = bank;
   if (!id || !dbHandle || !handle) return 0;
-  const key = "peep:covers-read:" + id, version = components.metadata.version;
-  let note; // { version, files }: the hashes of those read, kept outside the library.
-  try { note = keptCovers ? await keptCovers.read() : JSON.parse(localStorage.getItem(key)); } catch { /* Read again. */ }
-  const read = new Set(note?.version === version ? note.files : []), known = read.size;
-  const client = new ExtractionClient(), found = [], refused = new Set();
+  const file = await dbHandle.getFile(), last = await bank.lastOriginal(file), note = await coversRead(id);
+  const files = new Set(note.files);
+  const client = new ExtractionClient(), refused = new Set();
   const stays = (path, reason) => console.warn(`${path} stays as it is: ${reason}`);
+  const waiting = await bank.namedOtherwise(file, { through: note.through, again: note.again });
+  const courses = waiting.filter(({ course }) => course), others = waiting.slice(courses.length);
+  const again = new Set(others.filter(({ id }) => note.again.includes(id)).map(({ id }) => id));
+  const retry = ({ id, sha256, course }) => course ? files.delete(sha256) : again.add(id);
   let moved = 0;
-  for (const { id: file, path, sha256, name, course, flaw } of await bank.namedOtherwise(await dbHandle.getFile())) {
-    if (bank.closed) return 0;
-    if (read.has(sha256)) continue;
-    try {
-      const original = await bank.files.repositoryFile(path);
-      const { validation, kind, metadata, sha256: bytes } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
-      if (bytes === sha256 && validation?.state === "verified" && (course || flaw || isPaperMaterial(kind, metadata?.type))) found.push({ id: file, path, sha256, kind, metadata, course, flaw });
-      read.add(sha256);
-    } catch (error) { stays(path, error.message); }
+  // A course's documents together: its paper moves whole, or not at all.
+  for (let next = 0; next <= others.length; next += batch) {
+    const reading = others.slice(next, next + batch), found = [];
+    for (const each of [...(next ? [] : courses), ...reading]) {
+      if (bank.closed) return moved;
+      const { id, path, sha256, name, course, flaw } = each;
+      if (files.has(sha256)) continue;
+      try {
+        const original = await bank.files.repositoryFile(path);
+        const { validation, kind, metadata, sha256: bytes } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
+        if (bytes === sha256 && validation?.state === "verified" && (course || flaw || isPaperMaterial(kind, metadata?.type))) found.push({ id, path, sha256, kind, metadata, course, flaw });
+        if (course) files.add(sha256); else again.delete(id);
+      } catch (error) { retry(each); stays(path, error.message); }
+    }
+    for (let at = 0; at < found.length && !bank.closed; at += batch) {
+      await moveOriginals(bank, async (baseline) => {
+        const free = found.slice(at, at + batch).filter((each) => {
+          if (!examDocuments().includes(each.sha256)) return true;
+          retry(each);
+          stays(each.path, "It is in the exam being made.");
+        });
+        const { moves, held } = await bank.misfiled(baseline, batch, free);
+        for (const { path, reason } of held) stays(path, reason);
+        return moves;
+      }, refused, (count) => { moved += count; });
+    }
+    if (bank.closed) return moved;
+    for (const each of found) if (refused.has(each.path)) retry(each);
+    const through = next + batch < others.length ? reading.at(-1).id : last;
+    await note.keep({ through: Math.max(note.through, through), files: [...files], again: [...again] });
   }
-  for (let at = 0; at < found.length && !bank.closed; at += batch) {
-    await moveOriginals(bank, async (baseline) => {
-      const free = found.slice(at, at + batch).filter(({ path, sha256 }) => {
-        if (!examDocuments().includes(sha256)) return true;
-        read.delete(sha256);
-        stays(path, "It is in the exam being made.");
-      });
-      const { moves, held } = await bank.misfiled(baseline, batch, free);
-      for (const { path, reason } of held) stays(path, reason);
-      return moves;
-    }, refused, (count) => { moved += count; });
-  }
-  for (const { path, sha256 } of found) if (refused.has(path)) read.delete(sha256);
-  if (read.size > known && !bank.closed) try {
-    const next = { version, files: [...read] };
-    if (keptCovers) await keptCovers.write(next); else localStorage.setItem(key, JSON.stringify(next));
-  } catch { /* Read again next time. */ }
   if (moved) console.log(`Peep filed ${moved} documents where their covers say they belong`);
   return moved;
 }

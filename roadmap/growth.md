@@ -29,7 +29,7 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 | [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | probably now, on Hosted; fixed on main |
 | [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | fixed, on Hosted |
 | [9](#9-old-runs-are-never-trimmed-and-the-list-carries-them) | Old runs are never trimmed | none of its own; feeds 1 and 3 | – |
-| [10](#10-work-repeated-at-every-importer-start) | Work repeated at every importer start | none; time | – |
+| [10](#10-work-repeated-at-every-importer-start) | Work repeated at every importer start | none; time | fixed on main |
 | [11](#11-the-daily-backup-copies-and-checks-everything) to [18](#18-smaller-and-later) | Backup, merge and smaller ones | see each | 3× and later |
 
 ## 1. The importer loads the whole list at every start
@@ -274,8 +274,15 @@ the work being done, most urgent first. Written 1 January 2027 from the code at
 - **You would notice.** A busy disk and slow imports after each update.
 - **Smallest proper fix.** Keep "covers read at version N" in the library or the server's settings,
   by document, and look only at documents added since.
-- **Depends on.** Nothing. **Status.** Open. 9b37fc7 has the server keep what the first plan needs, which
-  mostly removes the second point; the covers and the lost notes remain.
+- **Depends on.** Nothing. **Status.** Fixed on main on 1 January 2027, not yet on Hosted.
+  - Covers: bc7d2d7 has the server keep which were read. Now each start also looks only at originals
+    added since, instead of searching the library: 24 reads instead of 8,686, and 3 instead of 2,572 for IB
+    reading papers (measured when nothing was added). Progress is kept every 50 covers, so a
+    restart goes on from there, and an unreadable PDF repeats only itself.
+  - Planning: with the list the server keeps (9b37fc7), the first plan takes 924 reads (measured).
+  - Papers you viewed and updates you approved are kept by the server. The record of attempts is
+    still lost, but the server sets aside a file that stops the importer twice.
+  - What remains: a new `metadata` version reads the covers again, once; 525 now, and more as the library grows.
 
 ## 11. The daily backup copies and checks everything
 
@@ -420,7 +427,7 @@ Each grows with the library but is cheap today or rarely run.
 2. **1, 5 and 4**: done on 1 January.
 3. **6**, and the review queue and slow reads of **7**: done on 1 January.
 4. **3**: done on 1 January. **9** is not decided ([design](list-in-pieces.md), part B).
-5. **10**.
+5. **10**: done on 1 January.
 6. **11 and 13** before the library reaches 100 GB. The rest when touched.
 
 ## Proposed rule for AGENTS.md (not added)

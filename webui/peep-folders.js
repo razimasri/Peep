@@ -347,8 +347,9 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
           return library.ask("plan", { file: planned, options });
         });
       },
-      misfiled: (file, limit, found) => library.ask("misfiled", { file, limit, found }),
-      namedOtherwise: (file) => library.ask("namedOtherwise", { file }),
+      misfiled: (file, limit, found, through) => library.ask("misfiled", { file, limit, found, through }),
+      namedOtherwise: (file, since) => library.ask("namedOtherwise", { file, since }),
+      lastOriginal: (file) => library.ask("lastOriginal", { file }),
       prepareRefile: (file, moves) => library.ask("refile", { file, moves }),
       prepareSyllabusPdfs: (file, pdfs) => library.ask("fileSyllabusPdfs", { file, pdfs }),
       prepareFailure: (file, candidate, message, schema) => library.ask("fail", { file, candidate, message, schema }),
