@@ -4,7 +4,7 @@
 // is left as it is and named, never changed.
 import { paperKey } from "./ui.js";
 import { isPaperMaterial, parseFileName } from "./whiskers/identification.js";
-import { isReading, parseIbFileName, subjectCode } from "./whiskers/ib-identification.js";
+import { isReading } from "./whiskers/ib-identification.js";
 import { joinStoredSchemes } from "./whiskers/scheme-links.js";
 import { pruneRevisions, removableQuestions } from "./whiskers/reconciliation.js";
 
@@ -49,43 +49,51 @@ export function readingPapers(db) {
 }
 
 // IB papers kept under a language alone ("Russian"), which is no subject: the
-// cover left out the course. They go to the course their documents' filenames
-// name, where the library has it that year and the paper's place in it is free.
+// cover's name left out the course. The moves that would take each document to a
+// course the library has that year, with the paper's place in it free. Which
+// course, only the cover read again says (materialMoves), never the filename.
 export function languageCourses(db) {
-  const papers = new Map();
-  for (const [id, path, sha256, document, name, paper, code, course, title, edition] of rows(db, `SELECT l.id, l.relative_path, l.sha256, d.id, d.original_filename,
-        pe.paper_id, s.code, c.code, c.title, ce.id
+  return rows(db, `SELECT l.id, l.relative_path, l.sha256, d.id, d.original_filename, pe.paper_id, s.code, c.code, c.title, ce.id
       FROM syllabus s CROSS JOIN syllabus c ON c.awarding_body='IB' AND c.code IN (s.code || 'A1', s.code || 'A2', s.code || 'B')
       CROSS JOIN syllabus_edition e ON e.syllabus_id=s.id JOIN paper_entry pe ON pe.edition_id=e.id
       JOIN syllabus_edition ce ON ce.syllabus_id=c.id AND ce.first_exam_year=e.first_exam_year AND ce.last_exam_year=e.last_exam_year
       JOIN paper_document pd ON pd.paper_id=pe.paper_id JOIN document d ON d.id=pd.document_id JOIN local_file l ON l.id=d.file_id
       WHERE s.awarding_body='IB' AND NOT EXISTS (SELECT 1 FROM paper_entry t WHERE t.edition_id=ce.id AND t.exam_year=pe.exam_year
-        AND t.series_code=pe.series_code AND t.component_code=pe.component_code AND t.variant_code=pe.variant_code AND t.language=pe.language)`)) {
-    const key = paper + " " + course;
-    if (!papers.has(key)) papers.set(key, []);
-    papers.get(key).push({ named: subjectCode(parseIbFileName(name ?? "")?.subject_name ?? "") === course,
-      move: { id, path, sha256, to: path.replace("IBO/" + code + "/", "IBO/" + course + "/").replace("/" + code + "_", "/" + course + "_"), course: { document, paper, from: code, code: course, title, edition } } });
-  }
-  return [...papers.values()].filter((documents) => documents.every(({ named, move }) => named && move.to !== move.path))
-    .flatMap((documents) => documents.map(({ move }) => move));
+        AND t.series_code=pe.series_code AND t.component_code=pe.component_code AND t.variant_code=pe.variant_code AND t.language=pe.language)`)
+    .map(([id, path, sha256, document, name, paper, from, code, title, edition]) => ({ name, move: { id, path, sha256,
+      to: path.replace("IBO/" + from + "/", "IBO/" + code + "/").replace("/" + from + "_", "/" + code + "_"), course: { document, paper, from, code, title, edition } } }))
+    .filter(({ move }) => move.to !== move.path);
 }
 
 // Question papers whose filename does not call them one, so that what the cover
 // prints decides, and pre-release material, which a notice about it can pass
-// for: read again when identification changes.
+// for: read again when identification changes. So are languageCourses (course).
 export function namedOtherwise(db) {
-  return rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM local_file l JOIN document d ON d.file_id=l.id
+  const courses = new Map(languageCourses(db).map(({ name, move: { id, path, sha256 } }) => [id, { id, path, sha256, name, course: true }]));
+  return [...courses.values(), ...rows(db, `SELECT l.id, l.relative_path, l.sha256, d.original_filename FROM local_file l JOIN document d ON d.file_id=l.id
       WHERE d.kind IN ('question_paper', 'pre_release_material') AND l.relative_path GLOB 'Cambridge/*' AND l.media_type='application/pdf' ORDER BY l.id`)
     .filter(([, , , name]) => parseFileName(name)?.type !== "qp")
-    .map(([id, path, sha256, name]) => ({ id, path, sha256, name }));
+    .map(([id, path, sha256, name]) => ({ id, path, sha256, name }))];
 }
 
 // What those found to be material of their paper become. found: [{ id, sha256,
 // kind, metadata }], as identified now. The rest of the identity must be the one
 // stored. held: those left alone, with the reason.
 export function materialMoves(db, found) {
-  const moves = [], held = [];
-  for (const { id, sha256, kind, metadata } of found) {
+  const moves = [], held = [], courses = found.some(({ course }) => course) ? languageCourses(db).map(({ move }) => move) : [];
+  // The course its cover prints, the rest of the identity as stored.
+  const course = ({ id, sha256, metadata }) => courses.find((move) => move.id === id && move.sha256 === sha256 && metadata?.syllabus?.length === 1 && move.course.code === metadata.syllabus[0] &&
+    rows(db, `SELECT 1 FROM paper_entry WHERE paper_id=? AND exam_year=? AND series_code=? AND component_code=?`,
+      [move.course.paper, 2000 + Number(metadata.year), metadata.session, metadata.paper]).length);
+  const confirmed = new Map(found.filter((each) => each.course).map((each) => [each.id, course(each)]));
+  for (const { id, sha256, kind, metadata, course: language } of found) {
+    if (language) {
+      const move = confirmed.get(id);
+      // Its paper moves whole, or not at all.
+      if (move && courses.every((other) => other.course.paper !== move.course.paper || confirmed.get(other.id)?.course.code === move.course.code)) moves.push(move);
+      else held.push({ path: rows(db, "SELECT relative_path FROM local_file WHERE id=?", [id])[0]?.[0], reason: "The covers of its paper do not name one course." });
+      continue;
+    }
     const [stored] = rows(db, `SELECT l.relative_path, d.id, d.metadata_json, d.kind FROM local_file l JOIN document d ON d.file_id=l.id
       WHERE l.id=? AND l.sha256=? AND d.kind IN ('question_paper', 'pre_release_material')`, [id, sha256]);
     if (!stored || !isPaperMaterial(kind, metadata?.type)) continue;
@@ -129,6 +137,8 @@ export function saveMoves(db, moves) {
   const now = materialMoves(db, materials.map(({ id, sha256, material }) => ({ id, sha256, kind: material.kind,
     metadata: { ...JSON.parse(rows(db, "SELECT metadata_json FROM document WHERE id=?", [material.document])[0]?.[0] ?? "{}"), type: material.type } })));
   if (JSON.stringify(now.moves) !== JSON.stringify(materials)) changed();
+  const courses = moves.some(({ course }) => course) ? languageCourses(db).map(({ move }) => JSON.stringify(move)) : [];
+  if (!moves.every((move) => !move.course || courses.includes(JSON.stringify(move)))) changed();
   const papers = [...new Set(moves.flatMap(({ material, reading, course, detach }) => [material?.paper, reading?.paper, course?.paper,
     ...rows(db, "SELECT paper_id FROM paper_document WHERE document_id IN (SELECT value FROM json_each(?))", [JSON.stringify(detach ?? [])]).flat()]).filter((id) => id != null))];
   const keys = keysOf(db, papers);

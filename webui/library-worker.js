@@ -12,7 +12,7 @@ import { performanceOf, reportPerformance, savePerformance } from "./question-pe
 import { PLAIN, changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, planUpdates, recordFailure, recordOpinions, revertedUpdate, scan, updateCounts } from "./whiskers/maintenance.js";
 import { plannedSources } from "./planning-list.js";
-import { languageCourses, materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
+import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
 import { waitingSchemes } from "./whiskers/scheme-links.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -920,10 +920,9 @@ const operations = {
     } finally { reference.close(); }
   },
   // Originals filed under the wrong qualification folder, whose place is free,
-  // IB reading comprehension filed as listening comprehension's paper, and IB
-  // papers filed under a language without its course; then
+  // and IB reading comprehension filed as listening comprehension's paper; then
   // mark schemes without a paper whose own paper is in the library.
-  // found: originals whose covers were read again as material of a paper; then
+  // found: originals whose covers were read again and give another place; then
   // { moves, held } of those alone (misfiled.js materialMoves).
   async misfiled({ file, limit, found }) {
     const { db } = await openFile(file);
@@ -938,7 +937,7 @@ const operations = {
         .map(([id, path, sha256]) => ({ id, path, sha256, to: refiledPath(path) }))
         .filter(free);
       // A waiting scheme's file stays where it is: no `to`.
-      return [...qualification, ...readingPapers(db).filter(free), ...languageCourses(db).filter(free), ...waitingSchemes(db).map(({ path }) => ({ path }))].slice(0, limit);
+      return [...qualification, ...readingPapers(db).filter(free), ...waitingSchemes(db).map(({ path }) => ({ path }))].slice(0, limit);
     } finally { db.close(); }
   },
   // Stored question papers whose filenames do not call them one.

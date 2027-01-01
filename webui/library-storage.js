@@ -970,7 +970,8 @@ function moveBatch(bank, choose, refused, done) {
 // whose filenames do not call them one are read again, one at a time and
 // without holding the library, and those now known as material of their paper
 // are filed as that (misfiled.js materialMoves). So are notices kept as the
-// pre-release material they are about, which take its place. A paper in the exam being made,
+// pre-release material they are about, which take its place, and IB papers kept
+// under a language alone, which go to the course their cover prints. A paper in the exam being made,
 // or with a person's work on it, stays and is named in the console.
 export async function refileMaterial(bank, batch = 50) {
   const { id, dbHandle, handle } = bank;
@@ -982,13 +983,13 @@ export async function refileMaterial(bank, batch = 50) {
   const client = new ExtractionClient(), found = [], refused = new Set();
   const stays = (path, reason) => console.warn(`${path} stays as it is: ${reason}`);
   let moved = 0;
-  for (const { id: file, path, sha256, name } of await bank.namedOtherwise(await dbHandle.getFile())) {
+  for (const { id: file, path, sha256, name, course } of await bank.namedOtherwise(await dbHandle.getFile())) {
     if (bank.closed) return 0;
     if (read.has(sha256)) continue;
     try {
       const original = await bank.files.repositoryFile(path);
       const { validation, kind, metadata, sha256: bytes } = await client.inspect(new File([await original.arrayBuffer()], name, { type: "application/pdf" }));
-      if (bytes === sha256 && validation?.state === "verified" && isPaperMaterial(kind, metadata?.type)) found.push({ id: file, path, sha256, kind, metadata });
+      if (bytes === sha256 && validation?.state === "verified" && (course || isPaperMaterial(kind, metadata?.type))) found.push({ id: file, path, sha256, kind, metadata, course });
       read.add(sha256);
     } catch (error) { stays(path, error.message); }
   }
@@ -1009,7 +1010,7 @@ export async function refileMaterial(bank, batch = 50) {
     const next = { version, files: [...read] };
     if (keptCovers) await keptCovers.write(next); else localStorage.setItem(key, JSON.stringify(next));
   } catch { /* Read again next time. */ }
-  if (moved) console.log(`Peep filed ${moved} documents as material of their papers, not question papers`);
+  if (moved) console.log(`Peep filed ${moved} documents where their covers say they belong`);
   return moved;
 }
 
