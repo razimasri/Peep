@@ -915,6 +915,11 @@ and its recorded change counter equals the file's (SQLite advances that counter
 on every committed change, whoever makes it). Otherwise the library is read in
 full, with progress, and the list is stored again in the background.
 
+Hosted's importer does not read it: its page holds no questions or sources
+(`lookup` in `peep-folders.js`), asks the library about each batch of files, and
+plans from `planning-list.js`, which the server keeps. Code that runs in the
+importer must therefore not expect `bank.questions` or `bank.documents`.
+
 - A save path ends by telling the list what it changed: `append({ documents })`,
   or `keep()` when it changed nothing the list shows (`trackListing`). A path
   that does neither is safe; it only makes the next open a full read.

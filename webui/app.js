@@ -2503,6 +2503,8 @@ manageSavedBank({
         const choice = id && readChoice(id);
         return choice?.all ? {} : choice ? { only: choice.only } : { page: initialPage(id, pagedQueries) ?? {} };
       }, above: pagedQueries ? 0 : 20000, anchor: explorer.anchor, visible: visibleQuestion } : null,
+  // The importer's page shows nobody its library, so it holds none of it.
+  lookup: globalThis.PEEP_WORKER ? { planning: async () => (await request("planning")).blob() } : undefined,
   canSwitch: () => !intake.isBusy() && whiskers.canSwitch(),
   // Save the debugger's corrections while the current library is still open.
   prepareSwitch: async () => {

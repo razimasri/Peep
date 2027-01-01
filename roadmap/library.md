@@ -114,6 +114,16 @@ protected revisions. Revalidate the selected job against the live bank before
 activation. Never queue patches against an old baseline. Coordinate with L1
 if changing the worker query API.
 
+**Hosted's importer holds none of the library (1 January 2027).** It loaded every
+question at each start and threw them away, until the list outgrew one browser
+message and it could not start. It now opens a reader only and looks up each batch of
+files. What it plans re-reading from is kept by the server (`webui/planning-list.js`,
+`planning-*.json.gz` in the configuration folder), brought up to date at each start
+and every hour. On the 31 December backup (419,178 questions, SSD): open 53 s to 0.4 s,
+open and first plan 64 s to 26 s, with the same queue. That list still grows with the
+number of papers (39 MB for 68,965), and storing the library's list again still reads
+and writes all of it: at a start, after 5,000 saves.
+
 The first plan after opening takes the latest runs from the stored list (24
 December 2026). The same scan serves the Catalogue:
 see [C1](discovery.md#catalogue-is-slow-to-open).

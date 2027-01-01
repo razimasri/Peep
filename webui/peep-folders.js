@@ -73,7 +73,9 @@ function chooseDatabase(entries) {
 }
 
 // progress: told { label, value, max } while the library is read in full.
-async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries), progress, paging, timing }) {
+// lookup: hold none of the library and look up what is asked for (Hosted's
+// importer); { planning } gives the server's planning list as a Blob.
+async function prepareBank({ name, entries = [], handle, file = chooseDatabase(entries), progress, paging, timing, lookup }) {
   const path = entries.find((entry) => entry.file === file)?.path ?? "database/bank.sqlite";
   let dbDirectory = handle;
   let dbHandle;
@@ -104,6 +106,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
   let closed = false;
   // The worker accepted a view this page has not finished taking.
   let behind = false;
+  // The first plan of a looked-up library has its sources.
+  let planFrom = false;
   // A sync client, or a Hosted server's own importer publishing every few
   // seconds, can change the file between reads. Look again before failing:
   // soon, since a change has just landed and the next is likeliest later.
@@ -193,6 +197,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       if (timing) progress?.({ label: "Getting the database snapshot" });
       try { first = dbHandle ? await dbHandle.getFile() : file; }
       finally { timing?.mark("database_snapshot"); }
+      if (lookup) return library.ask("openLookup", { file: first });
       if (!only && initial) {
         let page;
         try { page = await library.ask("openPaged", { file: first, explorer: true, ...initial }, progress); }
@@ -215,7 +220,8 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // The syllabuses held (syllabus-chooser.js), or null for the whole library.
       only,
       // Whether the page holds less than the library: a page of it, or some syllabuses.
-      get partial() { return Boolean(this.window || this.only); },
+      get partial() { return Boolean(lookup || this.window || this.only); },
+      lookup: Boolean(lookup),
       get closed() { return closed; },
       get loadedFile() { return current; },
       // published: the file a publisher has just saved and checked.
@@ -242,6 +248,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
         let contents = await settled(async () => {
           times.attempts++;
           opened = published ?? (dbHandle ? await dbHandle.getFile() : file);
+          if (lookup) return library.ask("openLookup", { file: opened });
           if (!paged) return held(opened, () => library.ask("open", { file: opened, scope, since: !scope && !full && !behind, only }, progress));
           if (move) return library.ask("openPaged", { file: opened, explorer: true,
             query: move.query, move, aroundId: move.direction === "query" ? move.anchor : undefined }, progress);
@@ -317,7 +324,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       // A save that changed nothing on view.
       rebase: async file => { await library.ask("rebase", { file }); await follow(file); },
       // The pages that store this library's list (library-listing.js), or null.
-      prepareListing: (file, schema) => library.ask("saveListing", { file, schema }),
+      prepareListing: (file, schema) => library.ask("saveListing", { file, schema, anew: Boolean(lookup) }),
       ...contents, files: bankFiles(handle, entries, path => closed ? null : view("asset", { path })),
       // Each attempt reads the library as it is now: the file on view may have
       // been replaced since, and then never reads. Assessing takes long enough
@@ -330,6 +337,11 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       plan(file, options) {
         let latest = file;
         return settled(async () => {
+          if (lookup && !planFrom) {
+            const kept = await lookup.planning().catch(error => console.warn("Peep planning list not read: " + error.message));
+            await library.ask("planFrom", { kept });
+            planFrom = true;
+          }
           const planned = latest ?? await dbHandle.getFile();
           latest = undefined;
           return library.ask("plan", { file: planned, options });
@@ -611,7 +623,7 @@ async function initializeFolder(folder) {
   return savedFile;
 }
 
-export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () => {}, returnToBank, notify, paging }) {
+export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () => {}, returnToBank, notify, paging, lookup }) {
   const launcher = $("bank-start");
   const controls = [...launcher.querySelectorAll("button")];
   const canPick = window.self === window.top && typeof window.showDirectoryPicker === "function";
@@ -670,7 +682,8 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
     // A library opened without a current stored list, with a long tail of
     // additions to it, or with one not yet packed, has the list stored now: requested before maintenance and
     // imports queue for the library, so that they build on the file this saves.
-    const listed = !bank.partial && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > 30 || !bank.listing.packed)
+    // Storing it reads and writes all of it, which a looked-up library need not do often.
+    const listed = (!bank.partial || bank.lookup) && !hostedViewer && (!bank.listing?.stored || bank.listing.deltas > (bank.lookup ? 5000 : 30) || !bank.listing.packed)
       ? publishListing(bank).catch((error) => console.warn("Peep library list not stored: " + error.message)) : Promise.resolve();
     if (!bank.window && !hostedViewer && bank.handle)
       void listed.then(async () => {
@@ -708,7 +721,7 @@ export function manageSavedBank({ changed, canSwitch, prepareSwitch = async () =
       }
       timing?.mark("find_bank");
       stage = "Opening database readers";
-      const bank = await prepareBank({ name: handle.name, handle, entries, file, progress, paging, timing });
+      const bank = await prepareBank({ name: handle.name, handle, entries, file, progress, paging, timing, lookup });
       stage = "Opening authoring and building the workspace";
       await show(bank, timing);
       timing?.mark("show_workspace");

@@ -9,8 +9,9 @@ import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
-import { changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
+import { PLAIN, changedDocuments, indexQuestionBatch, listingMark, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly } from "./library-listing.js";
 import { assess, documentPaths, glyphAssignments, opinionInput, opinionScan, recordFailure, recordOpinions, revertedUpdate, scan, updateCounts } from "./whiskers/maintenance.js";
+import { plannedSources } from "./planning-list.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
 import { chooseReading } from "./whiskers/opinion-decisions.js";
 import { revertActivation } from "./whiskers/reconciliation.js";
@@ -247,6 +248,31 @@ const operations = {
       if (!scope && !only) listed = stored && { mark: listingMark(next.db), sources: contents.documents };
       return { ...withOnly(contents, only), cacheMark };
     });
+  },
+  // Hosted's importer shows nobody the library: it looks up what it needs, so
+  // its cost does not grow with the library (peep-folders.js lookup).
+  openLookup({ file }) {
+    return stageReader(file, next => {
+      const mark = next.mark = listingMark(next.db);
+      return { documents: [], questions: [], identities: new Set(),
+        listing: { stored: Boolean(mark), deltas: mark ? mark.top - mark.base : 0, packed: !mark || mark.base !== PLAIN } };
+    });
+  },
+  // What the first plan is made from, where the page holds no sources. kept: a
+  // Blob of the server's planning list; without one for this library, the
+  // stored list is read here, and of it only the sources are held.
+  async planFrom({ kept }) {
+    const { db } = current;
+    if (kept) try {
+      const list = JSON.parse(await kept.text());
+      if (list && changedDocuments(db, list.mark)) { listed = { mark: list.mark, sources: plannedSources(list) }; return true; }
+    } catch (error) {
+      if (error.name === "LibraryChanged") throw error;
+      console.warn("Peep planning list not used: " + error.message);
+    }
+    const mark = listingMark(db), sources = mark && readListing(db)?.contents.documents;
+    listed = sources ? { mark, sources } : undefined;
+    return false;
   },
   // Each token belongs to exactly one opened File/RemoteFile, including
   // across worker restarts. Rebase and ordinary open never inherit it.
@@ -724,7 +750,8 @@ const operations = {
   // Store the list this library opens with: the first time, after a save that
   // did not keep it current, or to fold a long tail of additions into it.
   // Returns the pages to save, or null when there is no list to store for this file.
-  async saveListing({ file, schema }) {
+  // anew: read the library itself when it has no current list.
+  async saveListing({ file, schema, anew }) {
     const held = current && sameFile(file, current.file) ? current.held : undefined;
     const { Database } = await openSqlite();
     const reference = new Database();
@@ -733,7 +760,7 @@ const operations = {
       reference.run(schema);
       const changes = await edit(file, db => {
         // Read before the table is added: a schema change also advances the counter.
-        const contents = held ?? readListing(db)?.contents;
+        const contents = held ?? readListing(db)?.contents ?? (anew ? readBank(db) : null);
         if (!contents) return;
         addMissingTables(db, reference);
         // A schema served without the table (a stale copy) stores nothing.

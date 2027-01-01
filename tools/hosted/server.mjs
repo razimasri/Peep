@@ -243,16 +243,18 @@ let cataloguePending = false;
 // its reader takes SQLite's own shared lock, and a save it meets is sent again.
 // The last one is kept in the configuration folder, never in the library.
 const overviews = new Map();
-async function longRead(res, rel, request) {
+// Nor is the list the importer plans from (webui/planning-list.js).
+const KEPT = { overview:'catalogue-', planning:'planning-' };
+function longData(rel, request) {
   const key = JSON.stringify([rel, request]);
   if (!overviews.has(key)) {
     const reading = (async () => {
       const file = await pathFor([rel, 'database/bank.sqlite'].filter(Boolean).join('/'));
-      const keep = request.operation === 'overview' ? join(config, 'catalogue-' + createHash('sha256').update(root + '\n' + rel).digest('hex').slice(0, 16) + '.json.gz') : undefined;
+      const keep = KEPT[request.operation] ? join(config, KEPT[request.operation] + createHash('sha256').update(root + '\n' + rel).digest('hex').slice(0, 16) + '.json.gz') : undefined;
       const old = keep || request.operation === 'statistics' ? undefined : await backup.newest(rel).catch(() => undefined);
       return new Promise((resolve, reject) => {
         const child = execFile(process.execPath, [fileURLToPath(new URL('catalogue-worker.mjs', import.meta.url))],
-          { timeout:keep ? 180000 : 55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
+          { timeout:request.operation === 'planning' ? 600000 : keep ? 180000 : 55000, killSignal:'SIGKILL', maxBuffer:128 * 1024 * 1024, encoding:'buffer' }, (error, stdout, stderr) => {
           if (!error) return resolve(stdout);
           console.error(`Hosted catalogue ${request.operation}: ` + (stderr.toString().trim().slice(-500) || error.message));
           reject(fail(503, keep ? 'The server could not read the catalogue. Try Refresh catalogue in a minute.' : 'The server could not read these questions.'));
@@ -264,7 +266,12 @@ async function longRead(res, rel, request) {
     overviews.set(key, reading);
     reading.catch(() => {}).finally(() => overviews.delete(key));
   }
-  const data = await overviews.get(key);
+  return overviews.get(key);
+}
+// Kept up to date while the importer works, so that its next start has few saves to add.
+setInterval(() => { if (worker.job && !worker.job.paused && !updater) longData(worker.job.path, { operation:'planning' }).catch(() => {}); }, 3600000).unref();
+async function longRead(res, rel, request) {
+  const data = await longData(rel, request);
   res.writeHead(200, { 'Content-Type':'application/json', 'Content-Encoding':'gzip', 'Content-Length':data.length });
   res.end(data);
 }
@@ -480,6 +487,7 @@ async function api(req, res, url) {
     worker.report(value);
     return json(res, { ...worker.job, confirm:hearing.confirmations(worker.job.path, worker.job.confirm) });
   }
+  if (req.worker && url.pathname === '/api/planning' && req.method === 'GET') return longRead(res, worker.job.path, { operation:'planning' });
   // The importer's browser is new at every start: the files it has checked are
   // kept here, or each start would read them all again.
   if (req.worker && url.pathname === '/api/checked') {

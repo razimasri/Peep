@@ -577,7 +577,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
       row.append(nameLink(item), element("p", item.message, "muted"));
       const original = review.find(other => other !== item && other.sha256 === item.sha256 &&
         other.path?.startsWith("import/") && !other.path.includes("!/") && !other.blocked);
-      const savedOriginal = getBank()?.window ? item.savedOriginal :
+      const savedOriginal = getBank()?.partial ? item.savedOriginal :
         getBank()?.documents?.find(source => source.sha256 === item.sha256);
       if (item.sha256 && (original || savedOriginal) && item.path?.startsWith("import/") && !item.path.includes("!/") && !isBusy()) {
         const remove = button("Remove this copy", () => void removeCopy(item, original, savedOriginal, remove));

@@ -18,7 +18,8 @@ import { buildSearchBatch, checkedStart, refreshSearch, repairStart, searchCurre
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { gunzipSync, Gzip } from "./vendor/fflate-0.8.4/browser.js";
 
-const STATE = 1, PLAIN = 2;
+const STATE = 1;
+export const PLAIN = 2;
 const PIECE = 0x2000;
 // A browser holds at most 2^29 characters in one string, which the list of some
 // 300,000 questions reaches. It is written and read a part at a time; the bytes
