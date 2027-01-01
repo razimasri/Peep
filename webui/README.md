@@ -1498,8 +1498,12 @@ it hears the opening minutes of each recording whose paper has a printed transcr
 library (`listen-worker.mjs`: lowest priority, one at a time, stopped by Pause) and compares
 them with every transcript of that syllabus. It listens for the language in the exam's
 name, unless the announcement names another, which also counts against the filename. Hindi is compared by its consonants, because the
-recogniser mostly writes it in Urdu letters. A clear match is imported as if a person had
-pressed **Confirm**, with what was heard saved as its evidence. It joins an
+recogniser mostly writes it in Urdu letters. An IB recording has no printed transcript but says which paper it is for: it matches when
+its announcement gives the same course, level, paper, language and session as its name. A Cambridge
+recording without a transcript matches when it says the exam's language and session (or that it is a
+specimen) and nothing against its name; the variant then rests on the filename. One recording can serve
+several papers: it is kept once and linked to each paper that a file of it names. A clear match is
+imported as if a person had pressed **Confirm**, with what was heard saved as its evidence. It joins an
 import already under way within a few batches, ahead of papers still queued, as does a person's **Confirm**
 for a recording the importer has reached. The others wait, with
 the reason and the words heard beside them. **Check recordings** (`recording-check.js`) plays each one

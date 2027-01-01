@@ -1350,7 +1350,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     const confirmed = document.confirmed ?? document.record?.confirmed;
     return recordingClaim(document) && confirmed
       ? { ...document.classification, confirmation: confirmed.heard
-          ? { evidence: "opening matched to transcript", by: "Peep", at: confirmed.at, heard: confirmed.heard }
+          ? { evidence: confirmed.heard.transcript ? "opening matched to transcript" : "announcement names the paper", by: "Peep", at: confirmed.at, heard: confirmed.heard }
           : { evidence: "filename", by: "library user", at: confirmed.at } } : document.classification;
   }
 
@@ -1369,7 +1369,7 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
     job.state = saved.warning ? "partial" : "saved";
     const kind = job.document.classification.kind;
     job.message = (kind === "grade_threshold" ? "Grade thresholds saved for their series." : kind === "examiner_report" ? "Examiner report saved for its series."
-      : identifiedMaterial(job.document).confirmation?.heard ? "Recording saved: its opening matched the paper's printed transcript."
+      : identifiedMaterial(job.document).confirmation?.heard ? "Recording saved: what was heard at its start matched its paper."
       : "Source material saved for its paper.")
       + (saved.warning ? " " + saved.warning : "");
   }

@@ -92,10 +92,11 @@ export async function listener({ config, folder, active }) {
         const { announcement, opening, score, next, next_score } = found;
         item = { ...item, heard:{ announcement, opening, score, next, next_score } };
         const quote = found.announcement || found.opening, heard = quote ? ` Peep heard: “${quote.slice(0, 160)}…”` : '';
-        if (found.result === 'match') return { ...item, message:`${item.message} Its opening matches the printed transcript, so Peep imports it by itself.` };
+        if (found.result === 'match') return { ...item, message:`${item.message} ${found.transcript ? 'Its opening matches the printed transcript' : 'Its announcement names the same paper'}, so Peep imports it by itself.` };
         if (found.result === 'contradicts') return { ...item, doubt:true, message:`${item.message} The recording says “${found.against}”, which does not fit its name.${heard}` };
         if (found.result === 'unclear') return { ...item, doubt:found.next_score > found.score,
-          message:`${item.message} ${found.next_score > found.score ? `Its opening is closer to the transcript of ${found.next}.` : 'Its opening did not clearly match the printed transcript.'}${heard}` };
+          message:`${item.message} ${found.next_score > found.score ? `Its opening is closer to the transcript of ${found.next}.`
+            : found.score == null ? 'Its announcement does not say clearly which paper it is for.' : 'Its opening did not clearly match the printed transcript.'}${heard}` };
         return item;
       });
     },

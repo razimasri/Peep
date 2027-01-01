@@ -609,7 +609,8 @@ async function keepSource(bank, file, source, slot, reloading, followers) {
         try {
           published = await commitLibrary(bank, baseline, members.at(-1).changes, {
             async before() {
-              for (const [place, { file, source: { path, sha256 } }] of members.entries()) {
+              for (const [place, { file, changes, source: { path: own, sha256 } }] of members.entries()) {
+                const path = changes.heldPath ?? own;
                 try {
                   if (await digest(file) !== sha256) throw new Error(file.name + " changed while it was being imported.");
                   if (await inspectOriginal(repository, path, sha256, false) === "requires_copy") await publish(repository, path, file, sha256);
@@ -622,7 +623,7 @@ async function keepSource(bank, file, source, slot, reloading, followers) {
             },
             async after() {
               written = true;
-              for (const { source: { path, sha256 } } of members) await inspectOriginal(repository, path, sha256, true);
+              for (const { changes, source: { path, sha256 } } of members) await inspectOriginal(repository, changes.heldPath ?? path, sha256, true);
             },
           });
           break;
@@ -645,7 +646,7 @@ async function keepSource(bank, file, source, slot, reloading, followers) {
     saveTook(performance.now() - saving);
     const [head, ...others] = members.map((member) => {
       bank.matches.set(member.source.sha256, member.file);
-      return { path: member.source.path, sha256: member.source.sha256, summary: member.changes.summary };
+      return { path: member.changes.heldPath ?? member.source.path, sha256: member.source.sha256, summary: member.changes.summary };
     });
     others.forEach((kept, place) => { members[place + 1].kept = kept; });
     return head;

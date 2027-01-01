@@ -29,6 +29,9 @@ function sharedOriginal(item, bank) {
 
 function alreadyHasSource(item, bank) {
   if (item.provenanceOnly) return false;
+  // One recording can serve several papers (variants 11, 12 and 13): it is
+  // kept once and linked to each paper that a file of it names.
+  if (recordingClaim(item) && bank.originals.get(item.sha256)?.papers.includes(paperKey(item.classification.paper)) === false) return false;
   return bank.hashes.has(item.sha256) && !(item.classification.route && bank.reusable.has(item.sha256));
 }
 
@@ -102,17 +105,20 @@ function recordingSummary(c) {
   return `Filename claims ${code} · ${series}${String(year).slice(-2)} · paper ${component}${variant} · ${length}. Confirm only if this recording belongs to that paper.`;
 }
 
+// Copies are the same bytes; of a recording, for the same paper.
+const copyKey = (item) => item.sha256 + (recordingClaim(item) ? paperKey(item.classification.paper) : "");
+
 function prepareReview(eligible, previous, defaultScheme, bank, paged) {
   const preferredOriginals = new Map();
   for (const item of eligible) {
     if (!item.classification) continue;
-    const prior = preferredOriginals.get(item.sha256);
+    const prior = preferredOriginals.get(copyKey(item));
     if (!prior || (prior.classification.issue && !item.classification.issue)
-        || (!prior.classification.route && item.classification.route)) preferredOriginals.set(item.sha256, item);
+        || (!prior.classification.route && item.classification.route)) preferredOriginals.set(copyKey(item), item);
   }
   for (const item of eligible) {
     if (!item.classification) continue;
-    const preferred = preferredOriginals.get(item.sha256);
+    const preferred = preferredOriginals.get(copyKey(item));
     if (preferred === item) continue;
     preferred.origins = [...new Map([...preferred.origins, ...item.origins].map((origin) => [originKey(origin), origin])).values()];
     preferred.containers = [...new Set([...(preferred.containers ?? []), ...(item.containers ?? [])])];
@@ -127,8 +133,8 @@ function prepareReview(eligible, previous, defaultScheme, bank, paged) {
     const savedOrigins = new Set((bank.origins.get(item.sha256) ?? []).map(originKey));
     item.provenanceOnly = alreadyHasSource(item, bank) && item.origins.some((origin) => !savedOrigins.has(originKey(origin)));
     // The library's own original of these bytes, unless it still waits to be read.
-    item.stored = bank.hashes.has(item.sha256) && !(route && bank.reusable.has(item.sha256)) ? bank.originals.get(item.sha256) : undefined;
-    const duplicate = preferredOriginals.get(item.sha256) !== item || alreadyHasSource(item, bank);
+    item.stored = item.provenanceOnly || alreadyHasSource(item, bank) ? bank.originals.get(item.sha256) : undefined;
+    const duplicate = preferredOriginals.get(copyKey(item)) !== item || alreadyHasSource(item, bank);
     const shared = !duplicate && sharedOriginal(item, bank);
     item.blocked = duplicate || item.classification.readable === false || (!item.provenanceOnly && !shared && route && kind === "question_paper" && bank.keys.has(paperKey(paper)));
     item.excluded = !item.blocked && Boolean(item.record?.excluded);

@@ -838,7 +838,7 @@ const operations = {
   // overlay: the changes of the sources before it in the same save.
   async catalogueSource({ file, schema, source, overlay }) {
     const { sha256, size, path, kind, filename, metadata, identification, sourcePath, paper } = source;
-    let summary = null, documentId, foreignKeyMs;
+    let summary = null, documentId, foreignKeyMs, heldPath;
     const shared = kind === "question_paper" && metadata?.syllabus?.length > 1;
     // A recording is material only once a person confirmed its filename's claim.
     const recording = kind === "resource" && cambridgeRecordingTypes.includes(metadata?.type) && Boolean(metadata?.confirmation?.at);
@@ -858,9 +858,9 @@ const operations = {
       return await edit(file, (db, listing) => {
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         upkeepSchema(db, reference, kind === "mark_scheme");
-        if (rows(db, "SELECT 1 FROM local_file WHERE sha256=?", [sha256]).length)
-          throw new Error("This original is already in the library.");
-        if (rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [path]).length)
+        const [held] = rows(db, `SELECT d.id, d.kind, f.media_type, f.relative_path FROM local_file f LEFT JOIN document d ON d.file_id=f.id WHERE f.sha256=?`, [sha256]);
+        if (held && !(recording && held[1] === kind && held[2] === mediaType)) throw new Error("This original is already in the library.");
+        if (!held && rows(db, "SELECT 1 FROM local_file WHERE relative_path=?", [path]).length)
           throw new Error("Another original is already stored at " + path + ".");
         const [board, code, year, series, component, variant, language = ""] = paper;
         // A reissue with different bytes is held for review, not kept beside the first.
@@ -896,16 +896,20 @@ const operations = {
           if (JSON.stringify(codes) !== JSON.stringify([...metadata.syllabus].sort()))
             throw new Error("The paper in the library is not entered under the syllabi this cover prints.");
         }
-        db.run("INSERT INTO local_file (sha256, relative_path, media_type, byte_count) VALUES (?, ?, ?, ?)", [sha256, path, mediaType, size]);
-        const fileId = rows(db, "SELECT last_insert_rowid()")[0][0];
-        db.run("INSERT INTO document (file_id, kind, original_filename, metadata_json) VALUES (?, ?, ?, ?)",
-          [fileId, kind, filename, JSON.stringify(metadata ?? {})]);
-        documentId = rows(db, "SELECT last_insert_rowid()")[0][0];
-        db.run(`INSERT INTO document_occurrence (document_id, original_filename, source_path, member_path, identification_json)
+        // A recording the library holds for another paper is linked to this one too.
+        if (held) [documentId, , , heldPath] = held;
+        else {
+          db.run("INSERT INTO local_file (sha256, relative_path, media_type, byte_count) VALUES (?, ?, ?, ?)", [sha256, path, mediaType, size]);
+          const fileId = rows(db, "SELECT last_insert_rowid()")[0][0];
+          db.run("INSERT INTO document (file_id, kind, original_filename, metadata_json) VALUES (?, ?, ?, ?)",
+            [fileId, kind, filename, JSON.stringify(metadata ?? {})]);
+          documentId = rows(db, "SELECT last_insert_rowid()")[0][0];
+        }
+        db.run(`INSERT${held ? " OR IGNORE" : ""} INTO document_occurrence (document_id, original_filename, source_path, member_path, identification_json)
           VALUES (?, ?, ?, '', ?)`, [documentId, filename, sourcePath ?? "", JSON.stringify(identification ?? {})]);
         const identities = material ? source.identities : (shared ? metadata.syllabus : [code]).map((each) => [board, each, year, series, component, variant, language]);
         for (const [board, code, year, series, component, variant, language = ""] of identities)
-          db.run(`INSERT INTO document_identity (document_id, awarding_body, syllabus_code, exam_year, series_code, component, variant, language)
+          db.run(`INSERT${held ? " OR IGNORE" : ""} INTO document_identity (document_id, awarding_body, syllabus_code, exam_year, series_code, component, variant, language)
             VALUES (?,?,?,?,?,?,?,?)`, [documentId, board, code, year, series, component, variant ?? "", language]);
         for (const id of papers) db.run("INSERT INTO paper_document (paper_id, document_id) VALUES (?, ?)", [id, documentId]);
         // Answers read from the scheme (answer keys or written groups), linked
@@ -916,7 +920,7 @@ const operations = {
         // the entire library on every save (24 s at 771 MiB) and could find nothing new.
         db.run("COMMIT");
         listing.append({ documents: [documentId] });
-      }, overlay).then((changes) => Object.assign(changes, { summary, documentId, foreignKeyMs }));
+      }, overlay).then((changes) => Object.assign(changes, { summary, documentId, foreignKeyMs, heldPath }));
     } finally { reference.close(); }
   },
   // Originals filed under the wrong qualification folder, whose place is free,

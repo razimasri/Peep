@@ -9,11 +9,12 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseFileName } from '../../webui/whiskers/identification.js';
+import { parseIbRecordingName, paperVariant } from '../../webui/whiskers/ib-identification.js';
 import { listeningSpans } from './listening-spans.mjs';
 import { probeMp3 } from '../../webui/whiskers/media.js';
 
 // Raise when the rules below change, so unsettled recordings are heard again.
-export const RULES = 3;
+export const RULES = 4;
 // A clear match: most of what was heard is in the transcript, and far less of it
 // is in any transcript with other words (roadmap/materials.md, M7).
 const SCORE = .7, LEAD = 1.5;
@@ -24,6 +25,41 @@ export function claimOf(name) {
   if (!m?.syllabus || m.syllabus.length !== 1 || !m.year || !m.session || !m.paper) return null;
   return { type:m.type, code:m.syllabus[0], session:m.session, year:m.year, paper:m.paper, variant:m.timezone ?? '',
     key:`${m.syllabus[0]}_${m.session}${m.year}_${m.paper}${m.timezone ?? ''}` };
+}
+
+// IB recordings have no printed transcript, but say themselves which paper they
+// are: "This recording accompanies the Language B higher level examination,
+// paper 2, listening comprehension for Swahili, May 2024."
+function ibClaimOf(name) {
+  const m = parseIbRecordingName(name);
+  return m && { board:'IB', type:m.type, code:m.syllabus[0], session:m.session, year:m.year, paper:m.paper, course:m.subject_name.endsWith('ab initio') ? 'ab initio' : 'B',
+    spoken:m.spoken, key:[m.syllabus[0], m.session + m.year, m.paper, paperVariant(m)].filter(Boolean).join('_') };
+}
+// Each part said must fit the name, and all must be said: one left out or
+// misheard leaves the recording to a person.
+const misheard = { finish:'finnish', kazak:'kazakh' };
+export function announcedIbPaper(announcement, claim) {
+  const text = announcement.toLowerCase().replace(/[^\p{L}\d]+/gu, ' ').replace(/\b(higher|standard) level\b/g, '$1level');
+  const course = /\bab ?init\w*/.test(text) ? 'ab initio' : /\blanguage b\b/.test(text) ? 'B' : null;
+  const level = /\b(higher|standard)level\b/.exec(text)?.[1], paper = /\bpaper (\d|one|two|three|to|too)\b/.exec(text)?.[1];
+  const date = /\b(may|november) (?:of )?(20\d\d)\b/.exec(text), skill = /\blistening compre/.test(text);
+  const names = ['cantonese', 'kiswahili', ...Object.keys(languages), ...Object.keys(misheard), ...moreLanguages];
+  const said = text.split(' ').map(word => names.includes(word) ? misheard[word] ?? word : null).filter(Boolean);
+  const wanted = claim.spoken.toLowerCase(), same = name => name === wanted || (wanted === 'swahili' && name === 'kiswahili');
+  // A name can be heard in pieces ("form a lay", "Keiswa Healy"): look for it
+  // across the spaces, by its consonants where there are enough of them.
+  const named = (/\bcomprehension (.*?)(?= (?:may|november) |$)/.exec(text)?.[1] ?? '').split(' ').slice(0, 5).join('');
+  const bare = word => word.replace(/[aeiouy]/g, '').replace(/(.)\1+/g, '$1');
+  if (!said.length && (named.includes(wanted) || (bare(wanted).length > 3 && bare(named).includes(bare(wanted))))) said.push(wanted);
+  const against = [];
+  if (course && course !== claim.course) against.push(course === 'B' ? 'Language B' : course);
+  if (level && (claim.paper[0] === 'H') !== (level === 'higher')) against.push(level + ' level');
+  if (paper && !['2', 'two', 'to', 'too'].includes(paper)) against.push('paper ' + paper);
+  if (date && (date[1].slice(0, 3) !== claim.session || date[2].slice(2) !== claim.year)) against.push(date[0]);
+  if (said.length && !said.some(same)) against.push(said[0]);
+  // Ab initio is set at one level, which its announcement leaves out.
+  const clear = course && (level || course === 'ab initio') && paper && skill && date && said.some(same);
+  return { result:against.length ? 'contradicts' : clear ? 'match' : 'unclear', against:against.join(', ') };
 }
 
 const letters = text => text.normalize('NFKD').toLowerCase().replace(/[^\p{L}]+/gu, '');
@@ -78,16 +114,29 @@ const months = { march:'m', june:'s', november:'w' }, digits = { one:'1', two:'2
 const languages = { afrikaans:'af', arabic:'ar', bengali:'bn', chinese:'zh', dutch:'nl', english:'en', french:'fr', german:'de', greek:'el', hindi:'hi',
   indonesian:'id', italian:'it', japanese:'ja', korean:'ko', malay:'ms', mandarin:'zh', portuguese:'pt', russian:'ru', spanish:'es', swahili:'sw',
   tamil:'ta', thai:'th', turkish:'tr', urdu:'ur' };
+const moreLanguages = ['danish', 'finnish', 'hebrew', 'kazakh', 'norwegian', 'swedish'];
 export const languageOf = subject => languages[/^\p{L}+/u.exec(subject ?? '')?.[0].toLowerCase()];
 // "examination in Hindi as a second language"; a name misheard says nothing.
 const announced = text => { for (const [, name] of text.matchAll(/\bin (\p{L}+)/gu)) if (languageOf(name)) return name; };
+// "June 2015", "June Examination Session 2006".
+const saidSession = text => /\b(march|june|november)\W{0,3}(?:examinations?\W{1,3})?(?:(?:session|series)\W{1,3})?(20\d\d)\b/.exec(text);
+// "Paper two" is often heard as "pay for two"; "Paper 41" names its variant too.
+const saidPaper = text => /\b(?:paper|pay for)\W{0,3}(?:(\d)([1-9])?|(?:one|two|three|four|five))\b/.exec(text.replace(/\b(paper|pay for)(\W{0,3})(one|two|three|four|five)\b/g, (all, word, gap, digit) => word + gap + digits[digit]));
+// An announcement that says the exam's language and session, or that it is a
+// specimen, settles the paper without a printed transcript. What it leaves out,
+// mostly the variant, then rests on the filename: no recording matched to a
+// transcript has had the wrong one.
+export function announcesPaper(announcement, claim) {
+  const text = announcement.toLowerCase();
+  if (contradiction(announcement, claim) || !claim.subject || !(claim.session === 'y' ? /\bspecimen\b/.test(text) : saidSession(text))) return false;
+  const words = text.split(/[^\p{L}\d]+/u).map(word => misheard[word] ?? word), subject = claim.subject.toLowerCase().split(' ')[0];
+  return Boolean(words.includes(claim.code) || words.includes(subject) || (claim.language && words.some(word => languages[word] === claim.language)));
+}
 export function contradiction(announcement, claim) {
   const text = announcement.toLowerCase(), found = [];
-  const session = /\b(march|june|november)\W{0,3}(20\d\d)\b/.exec(text);
+  const session = saidSession(text), paper = saidPaper(text);
   if (session && (months[session[1]] !== claim.session || session[2].slice(2) !== claim.year)) found.push(session[0]);
-  // "Paper two" is often heard as "pay for two".
-  const paper = /\b(?:paper|pay for)\W{0,3}(\d|one|two|three|four|five)\b/.exec(text);
-  if (paper && (digits[paper[1]] ?? paper[1]) !== claim.paper) found.push(paper[0]);
+  if (paper && ((digits[paper[1]] ?? paper[1]) !== claim.paper || (paper[2] && claim.variant && paper[2] !== claim.variant))) found.push(paper[0]);
   const name = announced(text);
   if (name && claim.language && languageOf(name) !== claim.language) found.push('in ' + name);
   return found.join(', ');
@@ -127,15 +176,19 @@ async function timedSpans(bytes, language, printed) {
   }
 }
 
-export async function listen(bytes, claim, transcripts) {
+// Cut on time without decoding: a decoder finds the next frame by itself.
+function cutter(bytes) {
   const probe = probeMp3(bytes);
   if (!probe) throw new Error('Not a readable MP3.');
-  // Cut on time without decoding: a decoder finds the next frame by itself.
   const first = probe.evidence.first_frame, rate = probe.duration_ms ? (bytes.length - first) / (probe.duration_ms / 1000) : 16000;
   // The first frame can state the whole recording's length: a cut that kept it
   // would be padded with that much silence.
   const start = first + (probe.evidence.header ? 1500 : 0);
-  const cut = (from, to) => bytes.subarray(start + Math.floor(from * rate), start + Math.floor(to * rate));
+  return (from, to) => bytes.subarray(start + Math.floor(from * rate), start + Math.floor(to * rate));
+}
+
+export async function listen(bytes, claim, transcripts) {
+  const cut = cutter(bytes);
   // The announcement is in English; the language after it is the exam's, unless
   // another is announced, and found from the sound where neither is known.
   const announcement = await hear(cut(0, 30), 'en');
@@ -148,7 +201,9 @@ export async function listen(bytes, claim, transcripts) {
   }
   const against = contradiction(announcement, claim);
   const { runs:amount, score, next, same, clear } = match;
-  return { result:against ? 'contradicts' : clear ? 'match' : 'unclear', announcement:announcement.slice(0, 300), against, opening:text.slice(0, 300),
+  // Closer to another transcript than to its own: the announcement does not settle that.
+  const settled = clear || (score >= next.score && announcesPaper(announcement, claim));
+  return { result:against ? 'contradicts' : settled ? 'match' : 'unclear', announcement:announcement.slice(0, 300), against, opening:text.slice(0, 300),
     score:Number(score.toFixed(2)), next:next.key, next_score:Number(next.score.toFixed(2)), same, runs:amount };
 }
 
@@ -190,21 +245,38 @@ async function main(root) {
     printed.set(code, found);
   }
   const syllabuses = JSON.parse(await fs.readFile(new URL('../../webui/whiskers/cambridge_syllabi.json', import.meta.url), 'utf8'));
-  const waiting = [], seen = [];
+  const waiting = [], announcing = [], seen = [];
   for await (const path of files(join(root, 'import'))) {
     if (!/\.mp3$/i.test(path)) continue;
-    const at = relative(root, path), claim = claimOf(path.split('/').pop());
-    if (claim) claim.language = languageOf((syllabuses[claim.code] ?? syllabuses.syllabi?.[claim.code])?.subject);
+    const at = relative(root, path), ib = ibClaimOf(path.split('/').pop()), claim = ib ?? claimOf(path.split('/').pop());
+    if (claim && !ib) {
+      claim.subject = (syllabuses[claim.code] ?? syllabuses.syllabi?.[claim.code])?.subject;
+      claim.language = languageOf(claim.subject);
+    }
     seen.push(at);
     if (!claim || !recordingTypes.includes(claim.type)) continue;
     const { size, mtimeMs } = await fs.stat(path), modified = Math.floor(mtimeMs), old = known[at];
     if (old && old.size === size && old.modified === modified && (old.rules === RULES || old.result === 'match')) continue;
+    if (ib) { announcing.push({ path, at, claim, size, modified }); continue; }
     if (!printed.has(claim.code)) await readFolders(claim.code);
     if (printed.get(claim.code).has(claim.key)) waiting.push({ path, at, claim, size, modified });
+    else if (claim.language || moreLanguages.includes(claim.subject?.toLowerCase().split(' ')[0])) announcing.push({ path, at, claim, size, modified });
   }
-  say({ seen, waiting:waiting.length });
+  say({ seen, waiting:waiting.length + announcing.length });
   // Newest first, one syllabus at a time so its transcripts are read once.
-  const newest = claim => claim.year + { m:1, s:2, w:3 }[claim.session];
+  const newest = claim => claim.year + { m:1, s:2, w:3, may:2, nov:3 }[claim.session];
+  for (const { path, at, claim, size, modified } of announcing.sort((a, b) => newest(b.claim).localeCompare(newest(a.claim)))) {
+    const found = { at, size, modified, rules:RULES, paper:claim.key };
+    try {
+      const bytes = await fs.readFile(path);
+      found.sha256 = createHash('sha256').update(bytes).digest('hex');
+      const announcement = await hear(cutter(bytes)(0, 30), 'en');
+      const against = claim.board ? null : contradiction(announcement, claim);
+      Object.assign(found, claim.board ? announcedIbPaper(announcement, claim)
+        : { result:against ? 'contradicts' : announcesPaper(announcement, claim) ? 'match' : 'unclear', against }, { announcement:announcement.slice(0, 300) });
+    } catch (error) { Object.assign(found, { result:'failed', message:error.message.slice(0, 200) }); }
+    say(found);
+  }
   const codes = new Map();
   for (const item of waiting) codes.set(item.claim.code, [...codes.get(item.claim.code) ?? [], item]);
   for (const [code, items] of codes) {
