@@ -127,6 +127,8 @@ export const SCOPES = Object.freeze({
     56: { affects: [{ board: ["Cambridge"], syllabus: ["0610", "0625", "0653", "0654", "0973", "8024", "9701", "9702", "9708"], year: [2016, 2023] }],
       why: "The notice \"To avoid the issue of disclosure\" is left out. The whole library's word index holds it in 17 multiple-choice papers, all of these syllabuses and years." },
     57: { affects: "all", why: "Halves of a fraction either side of a drawn bar, and a nuclide's prescript after an arrow or sign: which papers print them is not stored. Only multiple choice has this component." },
+    58: { affects: [{ role: question, tables: true }],
+      why: "Lines of a table of choices go to the letter above them where every cell starts level with its letter. Which tables are set so is not stored. Only multiple choice has this component." },
   },
   mcq_notation: {
     57: { affects: "all", why: "Fractions, underlined species and nuclides in any choice or stem; which papers print them is not stored. Only multiple choice has this component." },
