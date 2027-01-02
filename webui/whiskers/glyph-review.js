@@ -101,7 +101,6 @@ export function placeGlyphReviews(entries, layouts) {
   }
 }
 
-const BARCODE_SHAPES = 32;
 export function glyphReviewDiagnostics(glyphs) {
   const diagnostics = [], content = [], barcodes = [];
   for (const issue of glyphs?.unresolved ?? [])
@@ -109,17 +108,13 @@ export function glyphReviewDiagnostics(glyphs) {
   if (content.length) diagnostics.push({ reason: "Undecoded symbol glyphs", glyphs: content });
   if (barcodes.length) {
     // A barcode is a machine mark that nothing reads, and every page prints dozens
-    // of its shapes. Of each different shape the first occurrence is kept, with how
-    // often the document prints it, and of those the first BARCODE_SHAPES; the
-    // totals say what is left out.
-    const shapes = new Map();
-    for (const issue of barcodes) {
-      const id = issue.key ?? issue.fingerprint ?? `${issue.font}:${issue.gid}`, kept = shapes.get(id);
-      if (kept) kept.count = (kept.count ?? 1) + (issue.count ?? 1);
-      else shapes.set(id, { ...issue });
-    }
-    diagnostics.push({ reason: "Likely barcode components", occurrences: barcodes.reduce((sum, issue) => sum + (issue.count ?? 1), 0),
-      shapes: shapes.size, glyphs: [...shapes.values()].slice(0, BARCODE_SHAPES) });
+    // of its shapes: a run says how many and on which pages, and keeps none of them.
+    // The printed page is the evidence when a dismissed mark is doubted.
+    const shape = issue => issue.key ?? issue.fingerprint ?? `${issue.font}:${issue.gid}`;
+    diagnostics.push({ reason: "Likely barcode components",
+      occurrences: barcodes.reduce((sum, issue) => sum + (issue.count ?? 1), 0),
+      shapes: new Set(barcodes.map(shape)).size,
+      pages: [...new Set(barcodes.map(issue => issue.page).filter(page => page != null))].sort((a, b) => a - b) });
   }
   if (glyphs?.conflicts?.length) diagnostics.push({ reason: "Conflicting glyph readings", conflicts: glyphs.conflicts });
   return diagnostics;

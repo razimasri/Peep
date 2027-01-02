@@ -9,7 +9,10 @@ import { button, element } from "./ui.js";
 // save (text null removes); omitted when the library cannot be changed.
 export function glyphAssigner(diagnostics, { assignments = {}, show, assign = null }) {
   const glyphs = diagnostics.flatMap((entry) => entry.glyphs ?? []);
-  if (!glyphs.length) return null;
+  // From glyphs 50 a run counts a barcode's marks and keeps none (glyph-review.js);
+  // an older run lists them, and they are shown as before.
+  const counted = diagnostics.find((entry) => entry.reason === "Likely barcode components" && !entry.glyphs);
+  if (!glyphs.length && !counted) return null;
   // A barcode occurrence is never the evidence for a reading, even when
   // the same outline appears in the question. No key means no safe match.
   const content = new Map(), barcodes = new Map();
@@ -20,18 +23,21 @@ export function glyphAssigner(diagnostics, { assignments = {}, show, assign = nu
     groups.get(id).push(glyph);
   }
   const details = element("details", "", "dev-only glyph-assigner");
-  // A run keeps one occurrence of each of the first shapes (glyph-review.js); `shapes` is how many there are.
-  const shapes = diagnostics.find((entry) => entry.reason === "Likely barcode components")?.shapes ?? barcodes.size;
-  const kept = shapes > barcodes.size ? `${barcodes.size} of ${shapes}` : barcodes.size;
+  const shapes = counted?.shapes ?? barcodes.size;
   details.append(element("summary", `Unidentified symbols (${content.size})` +
-    (barcodes.size ? ` · Likely barcodes (${kept})` : "")));
+    (shapes ? ` · Likely barcodes (${shapes})` : "")));
   if (content.size) {
     details.append(element("p", "□ marks the unidentified symbol. Check the original before saving a reading. " +
       "It applies to the same glyph in every paper.", "debug-hint"), rows(content));
   }
-  if (barcodes.size) {
+  if (counted) {
+    const pages = counted.pages ?? [];
+    details.append(element("p", `Likely barcode: ${counted.shapes} shapes printed ${counted.occurrences} times` +
+      (pages.length ? ` on ${pages.length === 1 ? "page" : "pages"} ${pages.join(", ")}` : "") +
+      ". Left out of the reading and not listed; check the original.", "debug-hint"));
+  } else if (barcodes.size) {
     const marks = element("details");
-    marks.append(element("summary", `Likely barcodes (${kept}) · read only`));
+    marks.append(element("summary", `Likely barcodes (${barcodes.size}) · read only`));
     marks.addEventListener("toggle", () => {
       if (marks.open && !marks.querySelector("ul")) marks.append(rows(barcodes));
     });
