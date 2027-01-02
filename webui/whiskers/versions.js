@@ -142,6 +142,22 @@ export function verifiedPipeline(run, provider) {
   return pipeline && run.components_json === JSON.stringify(componentSnapshot(pipeline)) ? pipeline : null;
 }
 
+// A file that could not be imported is tried again when a component that reads
+// its kind has another version, not at every version (roadmap/growth.md, Part E):
+// a question paper by the papers' pipelines, a mark scheme by the schemes', any
+// other kind by how covers are read. stamp: versions().components as JSON, from
+// when it failed. A stamp that cannot be read does not stand.
+const KIND_PIPELINES = { question_paper: ["mcq", "written", "ib_mcq", "ib_written"],
+  mark_scheme: ["scheme", "ib_scheme", "ib_markscheme", "ib_maths_markscheme", "ib_text_markscheme"] };
+export function failureStands(stamp, kind) {
+  let old;
+  try { old = JSON.parse(stamp); } catch { return false; }
+  if (!old || typeof old !== "object") return false;
+  const names = new Set(["metadata"]);
+  for (const pipeline of KIND_PIPELINES[kind] ?? []) for (const name of Object.keys(componentSnapshot(pipeline))) names.add(name);
+  return [...names].every((name) => old[name] === components[name]?.version);
+}
+
 export function versions() {
   return {
     api_version: 1,

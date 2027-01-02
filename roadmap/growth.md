@@ -199,6 +199,8 @@ read again, 2,772 changed (16%; after the smaller fixes 4%), yet every one was s
    all they found unchanged go into one save; only papers that differ are saved one after another.
 2. **A new version never stops the work** (built): the check of new versions takes turns with re-reading what is already known to wait.
 3. **Fixes do not start the work again**: a waiting paper is read once by the newest versions; likely changes and papers in use first. Mostly so already.
+   The same for files left in `import/`: one that failed is tried again when a component that reads its kind has changed
+   (a paper by the papers' readers, a scheme by the schemes'), no longer at every version. A fault of the program itself is no verdict and is always tried again.
 4. **Fixes reach fewer papers**: every reading, saved or noted, records its facts, so scopes can rule more papers out. A scope can now name a mark scheme's layout (`variant`). What is left is to declare narrower scopes with each fix: 21 are still `"all"`.
 
 ### Part F. Keeping it so

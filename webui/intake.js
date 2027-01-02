@@ -11,7 +11,7 @@ import { copyToImport, importEntries } from "./peep-folders.js";
 import { buildImportTree, renderImportTree, renderWaiting } from "./import-tree.js";
 import { addPriority, approvedUpdates, examDocuments, newestFirst, priorityChanges, prioritisedOrder, readPriority, setApprovedUpdates, setExamDocuments, setPriority, setViewed, updateFolders, viewedDocuments } from "./intake-order.js";
 import { activity, openPdf, pdfNameLink } from "./activity.js";
-import { versions } from "./whiskers/versions.js";
+import { failureStands, versions } from "./whiskers/versions.js";
 import { boardIdentificationStamp } from "./whiskers/board-identification.js";
 import { createImportViewer } from "./intake-viewer.js";
 import { alreadyHasSource, catalogueRecord, category, confirmedRecording, prepareReview, recordingClaim,
@@ -652,8 +652,13 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
           if (inventory && !item.containers) {
             item.record = old?.key === cacheKey && old.runtime === inventory.sha256 && boardsCurrent(old)
               ? { ...old } : { key: cacheKey, path: item.path, runtime: inventory.sha256, boards: boardIdentificationStamp, state: "pending" };
-            // A failure from another engine version is tried once more.
-            if (item.record.failure && item.record.failureEngine !== engineStamp) {
+            // A failure is tried once more when a component that reads its kind has changed.
+            if (item.record.failure && item.record.failureEngine !== engineStamp && !failureStands(item.record.failureEngine, item.record.classification?.kind)) {
+              delete item.record.failure;
+              delete item.record.failureEngine;
+            }
+            // A fault of the program is no verdict on the file: tried again at every start until it is gone.
+            if (/ is not defined$| is not a function$|^Cannot read properties of /.test(item.record.failure ?? "")) {
               delete item.record.failure;
               delete item.record.failureEngine;
             }

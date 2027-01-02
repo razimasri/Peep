@@ -500,7 +500,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       opinionsDone.add(candidate.run_id);
       const marked = (result.questions ?? []).filter(question => question.flags.some(flag => flag.status !== 'slight')).length;
       panel.finish({ key: 'maths:' + candidate.document_id, name: candidate.name, note: result.error ? 'The maths could not be read a second time.'
-        : marked ? `Maths to check in ${marked} ${marked === 1 ? 'question' : 'questions'}.` : 'Maths read the same a second time.' }, 'maths read again');
+        : marked ? `Maths to check in ${marked} ${marked === 1 ? 'question' : 'questions'}.` : 'Maths read the same a second time.' }, 'maths checked');
       return 0;
     } catch (error) {
       if (bank !== library) return 0;
