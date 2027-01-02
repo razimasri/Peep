@@ -113,7 +113,8 @@ export function maintenancePool(width, onSaved) {
   const comparable = candidate => candidate.kind !== "mark_scheme" && candidate.automatic && !candidate.approved && !candidate.heldBefore;
   const asking = new Set();
   let closed = null;
-  const overtaken = error => error.name === "NotReadableError" || /library changed while/i.test(error.message);
+  // What says which library was read: a save makes another.
+  const edition = file => file.peepRemote?.version ?? `${file.size}:${file.lastModified}`;
   function check(bank, slot) {
     if (slot.checked) return;
     return slot.checking ??= (async () => {
@@ -122,8 +123,10 @@ export function maintenancePool(width, onSaved) {
       for (let attempt = 0; ; attempt++) {
         while (closed) await closed;
         if (!held()) return;
+        let read;
         const ask = (async () => {
           const [library, file] = await Promise.all([bank.dbHandle.getFile(), bank.files.repositoryFile(candidate.path)]);
+          read = edition(library);
           return client.checkPrivateRevision(library, file, candidate.options, candidate.name);
         })();
         asking.add(ask);
@@ -138,7 +141,11 @@ export function maintenancePool(width, onSaved) {
           return;
         } catch (error) {
           if (generation !== client.generation) return;
-          if (overtaken(error)) {
+          // Whatever it failed with, under a library that a save replaced meanwhile it is no verdict.
+          const overtaken = read === undefined || await bank.dbHandle.getFile().then(now => edition(now) !== read, () => true);
+          if (generation !== client.generation) return;
+          // Eight times over it is a fault of its own.
+          if (overtaken && (slot.again = (slot.again ?? 0) + 1) <= 8) {
             compared.again++;
             if (attempt < 3) continue;
             // Saves keep overtaking it: the saver's turn, when none can, asks again (compare).

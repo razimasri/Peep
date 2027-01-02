@@ -370,7 +370,12 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     beginJob('update paper', `${found.length} unchanged`, { lock }, planMs);
     let saved = false;
     try {
-      const kept = new Set(await publishSame(bank, found.map(({ note }) => note), pool.quiet));
+      // quiet: how long the save waited for the readers' questions to end.
+      let quiet = 0;
+      const kept = new Set(await publishSame(bank, found.map(({ note }) => note), async () => {
+        const since = performance.now();
+        try { return await pool.quiet(); } finally { quiet = Math.round(performance.now() - since); }
+      }));
       saved = true;
       for (const { candidate } of found) {
         // Noted or not, three times is enough: it waits for the library to be reopened.
@@ -382,7 +387,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         pool.saved();
         updated({ key: 'update:' + candidate.document_id, name: candidate.name, note: SAME_NOTE });
       }
-      detail({ papers: kept.size, waiting: pool.differing.length, ...turnNote, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed, ${pool.compared.again} again` });
+      detail({ papers: kept.size, waiting: pool.differing.length, quiet, ...turnNote, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed, ${pool.compared.again} again` });
     } catch (error) {
       if (unknownSave(error)) throw error;
       if (!(libraryBusy(error) || error.cause?.name === 'LibraryChanged')) throw error;
