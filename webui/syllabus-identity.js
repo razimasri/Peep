@@ -3,7 +3,19 @@
 // each value the reading lacks is suggested from the library or Peep's subject
 // list and confirmed by a person. The reading itself is never changed: what was
 // supplied is recorded beside it (projectSyllabus). Pure: no DOM, no files.
-import { subjects } from "./whiskers/ib-identification.js";
+import { subjectCode, subjects } from "./whiskers/ib-identification.js";
+
+// Subjects of IB guides outside that list. Their papers are filed under the code
+// of their name, so their guides are too. Named one by one: a misread title must
+// still ask for its code. Theory of Knowledge has no examination papers.
+// Language guides are left out: one guide serves many subjects.
+const guideSubjects = {
+  ...subjects,
+  "theory of knowledge": "TOK",
+  ...Object.fromEntries(["information technology in a global society", "music", "film", "theatre", "visual arts", "dance",
+    "literature and performance", "classical greek and roman studies", "political thought", "art history", "astronomy",
+    "food science and technology", "brazilian social studies"].map((name) => [name, subjectCode(name)])),
+};
 
 const same = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
 const months = "January February March April May June July August September October November December".split(" ");
@@ -30,8 +42,7 @@ export function suggestIdentity(identity, known) {
   if (!values.board) notes.board = "Not in the reading.";
   const onBoard = known.filter((entry) => same(entry.board, values.board));
   const filed = onBoard.find((entry) => printed.code ? same(entry.code, printed.code) : same(entry.title, printed.title));
-  // Theory of Knowledge has no examination papers, so the list does not have it.
-  const listed = values.board === "IB" && !printed.code ? { ...subjects, "theory of knowledge": "TOK" }[String(printed.title ?? "").trim().toLowerCase()] : null;
+  const listed = values.board === "IB" && !printed.code ? guideSubjects[String(printed.title ?? "").trim().toLowerCase()] : null;
   values.code = printed.code ?? filed?.code ?? listed ?? "";
   if (!printed.code) notes.code = filed ? "Not in the reading. This is how the library files the subject."
     : listed ? "Not in the reading. This is Peep's code for the subject." : "Not in the reading. Enter the code the library should file it under.";
