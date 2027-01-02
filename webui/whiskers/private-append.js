@@ -1,7 +1,9 @@
 // Private, standalone question-paper subset of importers/library.py.
 // No filesystem handles or caller-supplied record sets enter this boundary.
 import { assess, glyphAssignments } from "./maintenance.js";
-import { recordQuestionChange } from "./change-metrics.js";
+import { questionChange, recordQuestionChange, sameChange } from "./change-metrics.js";
+import { outputFingerprint } from "./fingerprint.js";
+import { fingerprintOf, hasSame, keepFingerprint, noteSame } from "./reading-same.js";
 import { rows, insert, nameSyllabus, repairBarcodeNames } from "./records.js";
 import { checkBasename, digest, isSourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
@@ -90,7 +92,7 @@ const ADDED_TABLES = ["human_correction", "glyph_assignment", "native_object", "
   "syllabus_edition_span", "syllabus_content_set", "syllabus_track", "syllabus_track_content_set", "syllabus_node_content_set",
   "syllabus_node_detail", "syllabus_component", "syllabus_route", "syllabus_route_component", "syllabus_weighting",
   "syllabus_weighting_objective", "syllabus_other", "syllabus_relation", "syllabus_lineage",
-  "reading_group", "document_work", "library_count", "document_place"];
+  "reading_group", "document_work", "library_count", "document_place", "reading_same"];
 export function addMissingTables(db, reference) {
   migrateBankSchema(db, reference);
   for (const name of ADDED_TABLES) {
@@ -683,6 +685,28 @@ function activateRevision(db, proof, target, reviewed) {
   return removedFigures;
 }
 
+// What a paper holds beside its questions that a reading may change.
+const aroundOf = (db, { documentId, paperId }) => JSON.stringify([
+  rows(db, "SELECT metadata_json FROM document WHERE id=?", [documentId]),
+  rows(db, "SELECT kind,title,plain_text FROM paper_resource WHERE paper_id=? ORDER BY id", [paperId]),
+  rows(db, "SELECT count(*) AS n FROM question WHERE paper_id=?", [paperId])]);
+const runOutput = (db, id) => {
+  const [run] = rows(db, "SELECT state,profile_key,importer_name,diagnostics_json,json_extract(configuration_json,'$.resolved_path') AS route FROM extraction_run WHERE id=?", [id]);
+  // Second readings are added to a run's diagnostics after it is saved.
+  return JSON.stringify({ ...run, diagnostics_json: JSON.parse(run.diagnostics_json || "[]").filter((entry) => !entry?.second_opinion) });
+};
+const sameRun = (db, a, b) => runOutput(db, a) === runOutput(db, b);
+// The run a new reading may turn out to repeat: the paper's latest, Peep's own,
+// succeeded and not reverted, and the newest machine draft of every question.
+function sameBase(db, target) {
+  const [latest] = rows(db, "SELECT id,state,configuration_json FROM extraction_run WHERE document_id=? ORDER BY id DESC LIMIT 1", [target.documentId]);
+  const config = JSON.parse(latest?.configuration_json || "{}"), drafts = target.questions.map((q) => q.previous);
+  if (!latest || latest.state !== "succeeded" || config.engine !== "whiskers-js" || config.manual_revert != null ||
+      !drafts.length || drafts.some((id) => id == null) ||
+      rows(db, "SELECT 1 FROM question_revision WHERE id IN (SELECT value FROM json_each(?)) AND extraction_run_id IS NOT ? LIMIT 1", [JSON.stringify(drafts), latest.id]).length) return null;
+  return { run: latest.id, around: aroundOf(db, target) };
+}
+
 async function prepareCandidate(
   image,
   data,
@@ -758,11 +782,44 @@ async function prepareCandidate(
     const reuse = prepared?.hash === hash && prepared.inputs === JSON.stringify([filename, options, glyphs]);
     const snapshot = reuse ? prepared.snapshot : await extractWithGlyphs(data, filename, adapters, options, glyphs);
     mark(reuse ? "pre-extracted" : "extraction");
+    const fingerprint = await outputFingerprint(snapshot);
+    // An automatic update whose output is the stored run's is noted beside that
+    // run and not saved again (reading-same.js): by the run's code where it has
+    // one, else by comparing the two once they are both stored, which is undone.
+    const base = activation && !activation.reviewed && snapshot.status === "succeeded" && hasSame(db) ? sameBase(db, target) : null;
+    const known = base && fingerprintOf(db, base.run);
+    const same = (change) => {
+      const reading = snapshot.records.extraction_run[0];
+      db.run("BEGIN IMMEDIATE");
+      noteSame(db, base.run, fingerprint, reading, change ?? sameChange(db, base.run, JSON.parse(reading.components_json), outside));
+      db.run("COMMIT");
+      mark("same");
+      listing?.append({ documents: [target.documentId] });
+      mark("library list");
+      const saved = image instanceof Uint8Array ? { image: db.export() } : { changes: db.changes() };
+      console.log(`Peep re-extract ${filename}: ${steps.join(", ")}`);
+      return { documentId: target.documentId, paths: { [hash]: existingSource.relative_path }, figures: [], removedFigures: [], ...saved, same: true,
+        verification: { runId: base.run, provider: adapters.provider, sourceSha256: hash, sourcePath: existingSource.relative_path, existingSource: true, sourceSize: size },
+        status: "private_revision_same", extractionStatus: snapshot.status,
+        publication: { eligible: false, state: "not_attempted", reason: "The same output as the stored reading; only noted." } };
+    };
+    if (known === fingerprint) return same();
     db.run("BEGIN IMMEDIATE");
     const appended = await appendSnapshot(db, snapshot, hash, size, filename, target);
     mark("append");
     const run = validateAppend(db, appended.documentId, snapshot, adapters.provider, target, appended.runId);
     if (!activation) validate(db);
+    if (base && known === undefined) {
+      let change = null;
+      try { change = questionChange(db, run.runId, replaced, outside); }
+      catch (error) { console.warn("The new reading was not compared with the stored one.", error); }
+      if (change && !change.parts.length && sameRun(db, base.run, run.runId) && base.around === aroundOf(db, target)) {
+        db.run("ROLLBACK");
+        mark("compare");
+        return same(change);
+      }
+    }
+    keepFingerprint(db, run.runId, fingerprint);
     db.run("COMMIT");
     mark("validate");
     if (activation) {

@@ -31,6 +31,8 @@ function unknownSave(error) {
   return false;
 }
 // Minutes before updates try again after an unexpected error; the last repeats.
+// A reading by new versions that gave the stored output: only noted (whiskers/reading-same.js).
+const SAME_NOTE = 'Read again: nothing changed.';
 const RETRY_MINUTES = [1, 5, 15, 30];
 
 // Whether a paper's latest listed run is the current engine's, components'
@@ -89,6 +91,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   // which papers were read a second time is not known for all of them.
   // uncounted: how far the documents' places are filled (document-places.js), null when
   // they all are; a save that got no further is not repeated.
+  // checkedLast: the last turn went to the check, so this one reads.
+  let checkedLast = false;
   let checking = false, unchecked = false, begun = false, unbegun = 0, uncounted = null, countedFrom;
   // How far the last plan found these to be (work.js planWork, library-worker.js plan).
   let judged = null, filled;
@@ -237,7 +241,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     clearTimeout(timer);
     timer = setTimeout(tick, delay);
   }
-  const answersNote = saved => `Answers updated (${saved.summary?.entries ?? 0} groups, ${saved.summary?.linked ?? 0} linked).`;
+  const answersNote = saved => saved.summary?.same ? SAME_NOTE : `Answers updated (${saved.summary?.entries ?? 0} groups, ${saved.summary?.linked ?? 0} linked).`;
   // followers: the next documents already read, saved with this one (tick).
   async function run(candidate, slot, followers) {
     activeId = candidate.document_id;
@@ -286,7 +290,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       skippable = false;
       interruption = '';
       problems.delete(candidate.document_id);
-      panel.finish({ key: 'update:' + candidate.document_id, name: candidate.name, note: candidate.approved ? 'Approved update saved.' : 'Questions updated.' }, 'updated');
+      panel.finish({ key: 'update:' + candidate.document_id, name: candidate.name, note: candidate.approved ? 'Approved update saved.' : saved.same ? SAME_NOTE : 'Questions updated.' }, 'updated');
       if (saved.warning) issue = saved.warning;
       try { timingStage("refresh"); await refresh(true); }
       catch (error) { issue = 'Saved. Reopen the library to refresh the view. ' + error.message; }
@@ -516,14 +520,20 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         if (held()) return;
         if (busy(manual || due)) return;
         if (due) turn.take();
-        // New versions are held against the whole library first, so that what is read
-        // is what matters most. What a person asked for does not wait for that.
+        // New versions are held against the whole library in slices, in turn with the
+        // reading of what is already known to wait: a new version never stops that
+        // (roadmap/growth.md, Part E). What a person asked for does not wait either.
         if (checking && !jobs.length && !candidates.some(awaitsApproved) && !held()) {
-          phaseLabel = 'Finding documents to update';
-          render();
-          await advance(planMs, planning - started);
-          replan = true;
-          return;
+          const waits = candidates.some(candidate => candidate.automatic && !skipped.has(candidate.document_id));
+          if (!waits || !checkedLast) {
+            checkedLast = true;
+            phaseLabel = 'Finding documents to update';
+            render();
+            await advance(planMs, planning - started);
+            replan = true;
+            return;
+          }
+          checkedLast = false;
         }
         // Between two updates, and as a due turn between imports.
         if (opinionsReady() && !jobs.length && !candidates.some(awaitsApproved)) {
@@ -650,7 +660,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
             pool.saved();
             reread(follower);
             panel.finish({ key: 'update:' + follower.document_id, name: follower.name,
-              note: follower.kind === 'mark_scheme' ? answersNote(saved) : 'Questions updated.' }, 'updated');
+              note: saved.same ? SAME_NOTE : follower.kind === 'mark_scheme' ? answersNote(saved) : 'Questions updated.' }, 'updated');
           }
           noteAttempt(id, candidate, false);
           if (request) requests.delete(request.id);

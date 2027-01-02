@@ -91,6 +91,13 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
       const candidate = await client.preparePrivateRevisionActivation(baseline, file, options, reviewed, changes);
       checkSelection();
       const proof = candidate.verification;
+      // The same output as the stored reading: nothing is replaced, only noted.
+      if (candidate.status === "private_revision_same") {
+        if (reviewed || candidate.documentId !== documentId || proof?.sourceSha256 !== sha256 || proof.sourceSize !== size ||
+            proof.sourcePath !== path || !candidate.changes?.ranges.length)
+          throw new Error("Revision candidate does not match the selected original.");
+        return candidate;
+      }
       if (reviewed !== true && candidate.extractionStatus !== "succeeded") {
         const error = new Error("Replacement requires successful extraction; previous content kept.");
         error.name = "RevisionHeld";
@@ -198,7 +205,7 @@ async function prepareRevision(bank, source, options, signal, visibleQuestion, r
     for (const { candidate } of members)
       await removeFigures(repository, candidate.removedFigures).catch(error => console.warn("Could not remove obsolete figures.", error));
     const results = members.map(({ documentId, candidate }) => ({ status: "saved", documentId,
-      extractionStatus: candidate.extractionStatus, verification: candidate.verification, reloaded: false }));
+      extractionStatus: candidate.extractionStatus, verification: candidate.verification, reloaded: false, ...(candidate.same && { same: true }) }));
     try {
       stage("reload");
       if (!sameBank() || !await bank.reload(visibleQuestion, published, { documents: members.map(({ documentId }) => documentId) }) || !sameBank())

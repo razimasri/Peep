@@ -8,6 +8,7 @@
 // db: an open SQLite database (sqlite.js); the caller owns the transaction.
 import { glyphReviewDiagnostics } from "./glyph-review.js";
 import { recordSchemeChange, schemeChange } from "./change-metrics.js";
+import { hasSame, noteSame } from "./reading-same.js";
 export const SCHEME_IMPORTER = "whiskers-js-scheme";
 const values = (db, sql, params = []) => db.exec(sql, params)[0]?.values ?? [];
 
@@ -195,6 +196,10 @@ function levelEntries(db, papers, levels, total) {
 // outside: a declared scope had ruled this scheme out of every later change.
 export function saveSchemeEntries(db, documentId, papers, scheme, startedAt, outside = false) {
   const prior = values(db, "SELECT id FROM extraction_run WHERE document_id=? AND importer_name=?", [documentId, SCHEME_IMPORTER]).map(([id]) => id);
+  // A reading that leaves the stored one as it is, links and all, is undone and
+  // only noted beside the stored run (reading-same.js).
+  const stored = prior.length === 1 && hasSame(db) ? schemeState(db, prior[0]) : null;
+  if (stored) db.run("SAVEPOINT scheme_same");
   let change;
   if (prior.length) {
     try { change = schemeChange(db, Math.max(...prior), scheme.components ?? {}, outside); }
@@ -220,6 +225,7 @@ export function saveSchemeEntries(db, documentId, papers, scheme, startedAt, out
         ...(scheme.facts ? { facts: scheme.facts } : {}),
         variant: scheme.structure?.variant ?? null }), startedAt]);
   const runId = values(db, "SELECT last_insert_rowid()")[0][0];
+  const reading = stored && values(db, "SELECT components_json, configuration_json FROM extraction_run WHERE id=?", [runId])[0];
   db.run("INSERT INTO mark_scheme (extraction_run_id, general_guidance, structure_json) VALUES (?, ?, ?)",
     [runId, scheme.general_guidance ?? null, JSON.stringify(scheme.structure ?? {})]);
   const schemeId = values(db, "SELECT last_insert_rowid()")[0][0];
@@ -231,7 +237,7 @@ export function saveSchemeEntries(db, documentId, papers, scheme, startedAt, out
       VALUES (?, ?, ?, ?, ?, ?, ?)`, [schemeId, position, entry.label, marks, entry.answer ?? null, entry.guidance ?? null,
       JSON.stringify(entry.rules ?? {})]);
   });
-  if (change) recordSchemeChange(db, runId, change);
+  const changed = change && recordSchemeChange(db, runId, change);
   const placed = [], unlinked = papers.map((paperId) => linkSchemeEntries(db, paperId, schemeId, placed))
     .reduce((left, other) => left.filter((label) => other.includes(label)));
   const choicesOnly = scheme.entries.every((entry) => entry.rules?.kind === "choice");
@@ -243,5 +249,18 @@ export function saveSchemeEntries(db, documentId, papers, scheme, startedAt, out
     [choicesOnly && !unlinked.length ? "succeeded" : "needs_review", JSON.stringify(diagnostics), runId]);
   const linked = values(db, `SELECT count(DISTINCT pm.entry_id) FROM part_mark_entry pm JOIN mark_entry m ON m.id=pm.entry_id
     WHERE m.scheme_id=?`, [schemeId])[0][0];
+  if (stored) {
+    const same = changed && !changed.parts.length && stored === schemeState(db, runId);
+    if (same) db.run("ROLLBACK TO scheme_same");
+    db.run("RELEASE scheme_same");
+    if (same) {
+      noteSame(db, prior[0], "", { components_json: reading[0], configuration_json: reading[1] }, changed);
+      return { entries: scheme.entries.length, linked, unlinked, same: true };
+    }
+  }
   return { entries: scheme.entries.length, linked, unlinked };
 }
+// What a scheme's run holds beside its reading: its state, diagnostics and links to question parts.
+const schemeState = (db, run) => JSON.stringify([values(db, "SELECT state, diagnostics_json FROM extraction_run WHERE id=?", [run]),
+  values(db, `SELECT m.position, pm.part_id, pm.review_state FROM mark_scheme ms JOIN mark_entry m ON m.scheme_id=ms.id
+    JOIN part_mark_entry pm ON pm.entry_id=m.id WHERE ms.extraction_run_id=? ORDER BY m.position, pm.part_id`, [run])]);

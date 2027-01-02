@@ -122,7 +122,7 @@ function speed(samples, start, at, updated) {
 }
 function details({ progress, checking, now } = {}, output, samples, start, at) {
   const { counts, held, judged } = progress ?? {};
-  return [`  Speed        ${speed(samples, start, at, output.updates ?? 0)}${checking && judged != null && !now ? ' · waits for Finding' : ''}`,
+  return [`  Speed        ${speed(samples, start, at, output.updates ?? 0)}${checking && judged != null && !now ? ' · in turn with Finding' : ''}`,
     ...(counts?.known ? [`  Will change  about ${number(counts.expected)} of ${number(counts.known)} whose kind was read before`] : []),
     ...(counts?.unaffected ? [`  Not needed   ${number(counts.unaffected)} older, but no new version affects them`] : []),
     ...(held ? [`  Held         ${number(held)} for you to look at`] : [])];

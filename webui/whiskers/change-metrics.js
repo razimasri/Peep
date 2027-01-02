@@ -4,6 +4,7 @@
 import { rows } from "./records.js";
 import { readQuestion } from "../question-rows.js";
 import { stepsKey } from "./run-state.js";
+import { asRead, sameJoin } from "./reading-same.js";
 
 export const LEAST_PAPERS = 20;
 const LIKELY = 0.5, UNLIKELY = 0.05;
@@ -43,7 +44,10 @@ const revisionsOf = (db, ids) => rows(db, `SELECT r.id AS revision,q.source_key 
   JOIN question q ON q.id=r.question_id WHERE r.id IN (SELECT value FROM json_each(?)) ORDER BY q.source_key`, [JSON.stringify(ids)]);
 
 function changeFrom(db, run, components, parts, outside) {
-  const [old] = rows(db, "SELECT components_json,configuration_json FROM extraction_run WHERE id=?", [run]);
+  // The versions it was last read by with the same output, not only its own.
+  const same = sameJoin(db, "er"), [own] = rows(db, `SELECT er.components_json,er.configuration_json,${same.columns} FROM extraction_run er${same.join} WHERE er.id=?`, [run]);
+  const read = own && asRead(own.components_json, own.configuration_json, own.same_components, own.same_configuration);
+  const old = read && { components_json: read.components, configuration_json: read.configuration };
   const stored = JSON.parse(old?.components_json || "{}"), whiskers = JSON.parse(old?.configuration_json || "{}").engine === "whiskers-js";
   return { run, from: whiskers ? Object.fromEntries(Object.entries(components).filter(([name, { version }]) => stored[name]?.version !== version)
     .map(([name]) => [name, stored[name]?.version ?? 0])) : null, parts, ...(outside && { outside: true }) };
@@ -51,13 +55,18 @@ function changeFrom(db, run, components, parts, outside) {
 
 // How a new question-paper run differs from the revisions it replaces, written
 // to the run. Call after both are stored and before pruning.
-export function recordQuestionChange(db, runId, replaced, outside) {
+export function questionChange(db, runId, replaced, outside) {
   const before = revisionsOf(db, replaced.filter((id) => id != null));
-  if (!before.length) return;
+  if (!before.length) return null;
   const after = revisionsOf(db, rows(db, "SELECT id FROM question_revision WHERE extraction_run_id=?", [runId]).map(({ id }) => id));
   const components = JSON.parse(rows(db, "SELECT components_json AS c FROM extraction_run WHERE id=?", [runId])[0].c);
-  const change = changeFrom(db, Math.max(...before.map(({ run }) => run)), components,
+  return changeFrom(db, Math.max(...before.map(({ run }) => run)), components,
     differing(readingParts(db, before), readingParts(db, after)), outside);
+}
+// The change of a reading whose output is the stored run's: no parts.
+export const sameChange = (db, run, components, outside) => changeFrom(db, run, components, [], outside);
+export function recordQuestionChange(db, runId, replaced, outside, change = questionChange(db, runId, replaced, outside)) {
+  if (!change) return;
   db.run("UPDATE extraction_run SET configuration_json=json_set(configuration_json,'$.change',json(?)) WHERE id=?", [JSON.stringify(change), runId]);
 }
 
@@ -76,6 +85,7 @@ export const schemeChange = (db, prior, components, outside) => ({ reading: sche
 export function recordSchemeChange(db, runId, { reading, ...change }) {
   change.parts = differing(reading, schemeReading(db, runId));
   db.run("UPDATE extraction_run SET configuration_json=json_set(configuration_json,'$.change',json(?)) WHERE id=?", [JSON.stringify(change), runId]);
+  return change;
 }
 
 // The groups a paper belongs to, narrowest first. A paper of several syllabuses

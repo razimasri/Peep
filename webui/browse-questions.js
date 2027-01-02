@@ -3,6 +3,7 @@ import { shownRevision, SHOWN_REVISION } from "./shown-revision.js";
 import { assessmentType, paperKey, paperLabel, seriesKey } from "./ui.js";
 import { hasRightToLeft } from "./whiskers/bidi.js";
 import { rows } from "./question-rows.js";
+import { asRead } from "./whiskers/reading-same.js";
 import { levelPapers } from "./whiskers/served-papers.js";
 import { boardValue } from "./question-hierarchy.js";
 export { readQuestion, textRuns } from "./question-rows.js";
@@ -267,17 +268,21 @@ export function readSources(database, scope, starting = () => {}) {
   // Each document's latest run is looked up by the index: joined as a list of
   // them all, every run was compared with every document.
   const older = "er.id <> (SELECT max(id) FROM extraction_run WHERE document_id = er.document_id)";
-  for (const [id, runId, state, components, diagnostics, configuration, importer, version, profile, profileVersion] of rows(database, `
+  // A latest run stands as its newest reading with the same output (whiskers/reading-same.js).
+  const noted = tables.has("reading_same");
+  for (const [id, runId, state, ownComponents, diagnostics, ownConfiguration, importer, version, profile, profileVersion, sameComponents, sameConfiguration] of rows(database, `
     SELECT er.document_id, er.id, er.state, ${runColumns.has('components_json') ? 'er.components_json' : "'{}'"},
       ${scope?.exact ? `CASE WHEN ${older} THEN '[]' ELSE er.diagnostics_json END` : "NULL"},
       CASE WHEN ${older} THEN '{}' ELSE er.configuration_json END,
-      er.importer_name, er.importer_version, er.profile_key, er.profile_version
-    FROM extraction_run er
+      er.importer_name, er.importer_version, er.profile_key, er.profile_version,
+      ${noted ? `CASE WHEN ${older} THEN NULL ELSE same.components_json END, same.configuration_json` : "NULL, NULL"}
+    FROM extraction_run er${noted ? " LEFT JOIN reading_same same ON same.run_id = er.id" : ""}
     ${within("er.document_id")}
     ORDER BY er.id
   `)) {
     const source = documents.get(id);
     if (source) {
+      const { components, configuration } = asRead(ownComponents, ownConfiguration, sameComponents, sameConfiguration);
       source.runs ??= [];
       source.runs.push({ id: runId, state, importer, version, components: JSON.parse(components ?? '{}'),
         ...(diagnostics != null && { diagnostics: JSON.parse(diagnostics) }), configuration: JSON.parse(configuration),

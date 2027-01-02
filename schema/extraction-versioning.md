@@ -183,6 +183,30 @@ role, board, syllabus, component, route and five-year band. Rates come with the
 number of papers behind them; fewer than 20 is unknown. They order updates and
 feed estimates, nothing else.
 
+### The same output
+
+An automatic re-read that gives the stored run's output is not saved again. The
+stored run, its questions and its versions stay untouched; `reading_same` notes
+beside the run the versions, provider, looked-up symbols, facts and `change`
+(with no parts) of that newest reading, and whoever judges whether a document is
+due reads the run through the note (`webui/whiskers/reading-same.js`). So a
+version bump alone still rewrites no stored provenance, and a paper is only
+saved in full when its reading differs.
+
+- **Question papers** are told apart by a fingerprint of the whole output as E7
+  defines it (`fingerprint.js`: the snapshot without times, versions and facts),
+  kept with every run saved from now on. A run saved before has none: once, the
+  new reading is stored beside it in the private image, compared (the parts
+  above, the run's state, profile and diagnostics, the document's metadata and
+  the paper's shared resources) and undone when nothing differs.
+- **Mark schemes** are written as before inside a savepoint and undone when the
+  reading, the run's state and diagnostics and every link to a question part
+  are as stored.
+- Never for a re-read a person asked for or approved, a run that did not
+  succeed, a reverted run, or another engine's run: those are saved as before.
+- The note goes with its run when the run is deleted. Peep can work it all out
+  again; a library without the table behaves as before.
+
 ### Samples outside the scope
 
 After each update up to **30** unaffected documents are re-read, chosen by a hash

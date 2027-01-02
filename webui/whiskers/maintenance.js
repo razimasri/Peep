@@ -3,6 +3,7 @@ import { SHOWN_REVISION } from "../shown-revision.js";
 // produced by the current JS engine, components and evidence provider.
 // Read-only; scheduling and publication belong to the browser host.
 import { rows } from "./records.js";
+import { asRead, sameJoin } from "./reading-same.js";
 import { checks, componentSnapshot, runPipeline, versions } from "./versions.js";
 import { allScoped, asksGlyphs, identityFacts, runFacts, stepsKey, unaffectedRuns, versionSteps } from "./run-state.js";
 import { changeGroup, changeMetrics, changeRate, changeTier } from "./change-metrics.js";
@@ -117,11 +118,15 @@ export function assess(db, { documents, previous, listed, part = false } = {}) {
   const docs = rows(db, `SELECT d.id,d.kind,d.original_filename AS name,f.sha256,f.relative_path AS path,f.byte_count AS size
       FROM document d JOIN local_file f ON f.id=d.file_id
       WHERE d.kind IN ('question_paper','mark_scheme') AND f.media_type='application/pdf'${documents ? ` AND d.id IN (${only})` : ""} ORDER BY d.id`);
+  const same = sameJoin(db, "er");
   for (let start = 0; start < docs.length; start += 100) {
     const batch = docs.slice(start, start + 100);
-    const latest = new Map(rows(db, `SELECT document_id,id,importer_name,components_json,configuration_json,state
-      FROM extraction_run WHERE id IN (SELECT (SELECT max(id) FROM extraction_run WHERE document_id=w.value)
-        FROM json_each(?) w)`, [JSON.stringify(batch.map(doc => doc.id))]).map(run => [run.document_id, run]));
+    const latest = new Map(rows(db, `SELECT er.document_id,er.id,er.importer_name,er.components_json,er.configuration_json,er.state,${same.columns}
+      FROM extraction_run er${same.join} WHERE er.id IN (SELECT (SELECT max(id) FROM extraction_run WHERE document_id=w.value)
+        FROM json_each(?) w)`, [JSON.stringify(batch.map(doc => doc.id))]).map(({ same_components, same_configuration, ...run }) => {
+      const read = asRead(run.components_json, run.configuration_json, same_components, same_configuration);
+      return [run.document_id, { ...run, components_json: read.components, configuration_json: read.configuration }];
+    }));
     for (const doc of batch) add(doc, latest.get(doc.id));
   }
   return settle();

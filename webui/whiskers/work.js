@@ -15,6 +15,7 @@ import { ACTIVATION_REVISION, assess, attemptOf, candidateOf, changedGlyphInputs
   opinionSignature, provider, SAMPLE_SIZE, sampleStart, SCHEME_ACTIVATION_REVISION, signatureOf, storedOpinions, TWICE } from "./maintenance.js";
 import { changeKeys, changeRate, changeTier, LEAST_PAPERS } from "./change-metrics.js";
 import outlines from "./glyph-outlines.js";
+import { asRead, sameJoin } from "./reading-same.js";
 import { rows } from "./records.js";
 import { SCOPES } from "./scopes.js";
 import { SECOND_OPINION_MODEL } from "./second-opinion.js";
@@ -60,12 +61,16 @@ function sourceOf({ document_id: id, run_id, key_json }, facts) {
 }
 // Documents as the stored list gives them, from their latest runs.
 function readRuns(db, ids) {
+  const same = sameJoin(db, "r");
   return rows(db, `SELECT d.id,d.kind,d.original_filename AS name,f.sha256,f.relative_path AS path,f.byte_count AS size,f.media_type,
-      r.id AS run,r.importer_name AS importer,r.state,r.components_json AS components,r.configuration_json AS configuration
+      r.id AS run,r.importer_name AS importer,r.state,r.components_json AS components,r.configuration_json AS configuration,${same.columns}
     FROM json_each(?) w CROSS JOIN document d ON d.id=w.value JOIN local_file f ON f.id=d.file_id
-    LEFT JOIN extraction_run r ON r.id=(SELECT max(id) FROM extraction_run WHERE document_id=d.id)`, [list(ids)])
-    .map(({ run, importer, state, components, configuration, ...doc }) => ({ ...doc, ...(run != null && { runs: [{ id: run, importer, state,
-      components: JSON.parse(components || "{}"), configuration: JSON.parse(configuration || "{}") }] }) }));
+    LEFT JOIN extraction_run r ON r.id=(SELECT max(id) FROM extraction_run WHERE document_id=d.id)${same.join}`, [list(ids)])
+    .map(({ run, importer, state, components, configuration, same_components, same_configuration, ...doc }) => {
+      const read = asRead(components, configuration, same_components, same_configuration);
+      return { ...doc, ...(run != null && { runs: [{ id: run, importer, state,
+        components: JSON.parse(read.components || "{}"), configuration: JSON.parse(read.configuration || "{}") }] }) };
+    });
 }
 const planned = ({ kind, media_type }) => (kind === "question_paper" || kind === "mark_scheme") && media_type === "application/pdf";
 const folderOf = (path) => path.split("/").slice(0, -1).join("/");

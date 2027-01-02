@@ -189,6 +189,18 @@ on 1 January. A version that affects every question paper takes about 1½ days n
   about 2 s of processor time, so reading every paper is the work of weeks; its save shows in the log as `second readings`.
 - Versions that affect everything are collected and released together where possible. Narrow scopes matter more with every paper added.
 
+**A fix costs what it changes (approved 2 January, in four parts).** Measured on the backup of 1 January: of 17,166 question papers
+read again, 2,772 changed (16%; after the smaller fixes 4%), yet every one was saved in full: about 1 s to read, about 5 s and
+1.2 MB to compare and save, one save at a time.
+
+1. **Read first, save only differences** (built): a reading with the stored output is only noted beside its run (`reading_same`,
+   [the rule](../schema/extraction-versioning.md#the-same-output)). On a small library an unchanged paper took about 1 s with its
+   reading and wrote 0.1 to 0.4 MB. Still to do: notes of many papers gathered into one save beside the chain of full saves, and
+   the first comparison of older runs done by several workers at once.
+2. **A new version never stops the work** (built): the check of new versions takes turns with re-reading what is already known to wait.
+3. **Fixes do not start the work again**: a waiting paper is read once by the newest versions; likely changes and papers in use first. Mostly so already.
+4. **Fixes reach fewer papers**: every reading, saved or noted, records its facts, so scopes can rule more papers out. Mark schemes record none yet.
+
 ### Part F. Keeping it so
 
 - **Budgets in one file** (`webui/budgets.js`, built): for each operation the most reads, megabytes and rows in the answer. The SQLite

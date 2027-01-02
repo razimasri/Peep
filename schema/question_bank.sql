@@ -986,6 +986,18 @@ CREATE TABLE listing_save (
     changed_json TEXT NOT NULL CHECK (json_valid(changed_json))
 ) STRICT;
 
+-- A run's output as one short code, and the newest reading by later versions that
+-- gave the same output and so was not saved again (webui/whiskers/reading-same.js).
+-- The run keeps its own versions. Peep can work all of it out again.
+CREATE TABLE reading_same (
+    run_id INTEGER PRIMARY KEY REFERENCES extraction_run(id) ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL,
+    -- Of that reading; NULL while the run's own are the newest.
+    components_json TEXT CHECK (components_json IS NULL OR json_valid(components_json)),
+    configuration_json TEXT CHECK (configuration_json IS NULL OR json_valid(configuration_json)),
+    checked_at TEXT
+) STRICT;
+
 -- What waits to be read again, a row for each question paper and mark scheme
 -- (webui/whiskers/work.js). Derived from the tables above and never authoritative:
 -- a save rewrites the rows of its own documents, a new version goes through them in
