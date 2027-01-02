@@ -159,6 +159,9 @@ function write(db, ids, found, opinions) {
     if (config.glyph_inputs && changedGlyphInputs(config, assignments).length) facts.changed = 1;
     if (item) facts.rates = [item.group.board, item.group.syllabus, item.group.component, item.group.band].map((value) => value ?? null);
     // Whether its run has been checked a second time, and by which check.
+    // Whether its reading holds any formula: without one there is nothing to read a second time.
+    if (config.facts?.maths !== undefined) facts.maths = config.facts.maths ? 1 : 0;
+    else if (had.maths !== undefined && old.run_id === run?.id) facts.maths = had.maths;
     const noted = run && opinions?.has(run.id) ? opinions.get(run.id) : undefined;
     if (noted !== undefined) facts.opinion = noted === opinionSignature(source.sha256 ?? item?.sha256, run.id) ? CHECK : 0;
     else if (had.opinion !== undefined && old.run_id === run?.id) facts.opinion = had.opinion;
@@ -170,6 +173,14 @@ function write(db, ids, found, opinions) {
       sample: item?.unaffected ? path === undefined && old?.sample >= 0 && old.sample != null ? old.sample : source.sha256 ?? null
         : item && !item.due && item.change?.outside ? -1 : null,
       checkable: Boolean(item) && kind === "question_paper" && !item.due && !item.unknown && run?.state === "succeeded" });
+  }
+  // Runs from before that was recorded are asked once, when their second reading comes into question.
+  const unasked = entries.filter(({ checkable, facts, run_id }) => checkable && run_id != null && facts.maths === undefined && facts.opinion !== undefined && facts.opinion !== CHECK);
+  if (unasked.length) {
+    const found = new Set(rows(db, `SELECT w.value AS run FROM json_each(?) w WHERE EXISTS (SELECT 1 FROM question_revision r
+      CROSS JOIN question_part p ON p.revision_id=r.id CROSS JOIN content_block b ON b.part_id=p.id CROSS JOIN content_math m ON m.block_id=b.id
+      WHERE r.extraction_run_id=w.value)`, [list(unasked.map(({ run_id }) => run_id))]).map(({ run }) => run));
+    for (const { facts, run_id } of unasked) facts.maths = found.has(run_id) ? 1 : 0;
   }
   // A row that was not unaffected until now does not hold its original's hash.
   const unhashed = entries.filter(({ sample, item }) => sample === null && item?.unaffected);
@@ -193,7 +204,7 @@ function write(db, ids, found, opinions) {
     const row = after.get(id), rate = item?.due ? changeRate(metrics, item.steps, item.group) : null;
     if (rate) facts.rate = Math.round(rate.rate * 1000);
     if (item?.due && held !== DUE) row.rank = rankOf(kind, changeTier(rate), exam);
-    if (checkable && facts.opinion !== undefined && facts.opinion !== CHECK) row.second = exam;
+    if (checkable && facts.opinion !== undefined && facts.opinion !== CHECK && facts.maths !== 0) row.second = exam;
     row.facts_json = JSON.stringify(facts);
   }
   const changed = [...after.values()].filter((row) => { const old = before.get(row.document_id); return !old || COLUMNS.some((name) => old[name] !== row[name]); });

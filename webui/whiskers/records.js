@@ -895,6 +895,7 @@ export async function projectRecords(
   configuration.facts = {
     figures: count("figure", "graph", "matching"), tables: count("table"),
     formats: Object.fromEntries(rows(database, "SELECT format,count(*) AS count FROM native_object GROUP BY format").map((row) => [row.format, row.count])),
+    maths: rows(database, "SELECT count(*) AS count FROM content_math")[0].count,
     ...model.facts,
   };
   database.run("UPDATE extraction_run SET configuration_json=? WHERE id=?", [JSON.stringify(configuration), run]);

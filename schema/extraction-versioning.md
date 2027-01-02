@@ -151,9 +151,9 @@ Rules:
 
 A run stores in `configuration_json.facts` what later scopes can use:
 
-`{ "figures": 12, "tables": 3, "formats": { "chart": 2 }, "tried": { "pie": 9 }, "fonts": ["AllAndNone2"] }`
+`{ "figures": 12, "tables": 3, "formats": { "chart": 2 }, "maths": 31, "tried": { "pie": 9 }, "fonts": ["AllAndNone2"] }`
 
-`tried` counts the figures given to each drawing reader, so one that declined is
+`maths` counts the formulas: a paper with none is not queued for the maths second reading. `tried` counts the figures given to each drawing reader, so one that declined is
 known. `fonts` are the names without subset prefix, left out when there are more
 than 40. For older runs `figures`, `tables` and `format` are read from the stored
 questions, and `tried` and `font` are unknown. Old runs gain facts only when they
