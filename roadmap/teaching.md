@@ -147,20 +147,56 @@ Changing the import order was declined for now. Build only what the MVP uses.
 **Now — review in the exam maker.** Opening the paper preview prompts the
 teacher to check each rendered equation and diagram against its source PDF.
 Confirm, set aside for attention or skip. A missing original cannot count as
-confirmed. These are checks for this preview, not approval of a whole question
-revision. Recheck wording, options and answers separately as in step 8.
+confirmed. A writable authoring library remembers checks for unchanged items,
+not approval of a whole question revision. Recheck wording, options and answers
+separately as in step 8.
 
 **Later — direct question editor (deferred by the owner).** From the item
 marked for attention, open the question at that equation or diagram. Allow
 direct correction of notation, drawing and labels with the original beside it.
 Preview the change in the exam, preserve the original and previous reading, and
 save edits as reviewable human revisions. Recheck affected answers and invalidate
-stale item confirmations. No editor or new storage is part of the review prompt.
+stale item confirmations. The review prompt itself is not an editor.
+
+### Exam builder follow-ups (2 January 2027)
+
+**Task type**, separate from paper component and format. The first implementation
+uses the instructions of each part: plotting, reading a graph, drawing a diagram,
+planning, making a table, calculating or explaining. A section can require a task
+worth a particular number of marks. In 0654 Paper 6, two questions may both be
+worth seven marks; the planning instruction distinguishes them. A picture in
+the question or permission to draw one is not a required drawing. Next: support
+teacher corrections of task labels, more languages and evidence for tasks whose
+instructions and marks span several parts.
+
+**Built, awaiting classroom trials:** undo/redo in the current draft, comparison
+of linked versions, the objective coverage matrix, collections, equation and
+diagram checks, part-level extraction warnings, comparison against the original
+and a ZIP package. Trial a complete paper, review, reopen and print with its key.
+The warning map is not a probability and version matching is not proof of equal
+difficulty.
+
+**Still to build** (independent selections, not prerequisites for the trial):
+
+- Saved exam version history with restore across sessions, beyond Undo.
+- Locks on positions and whole sections as well as the existing Keep choice.
+- Suggested ordering by difficulty, topic or cognitive demand, separate from
+  the existing page-fill suggestion. Analyse historical position within papers.
+- Difficulty-adjusted grade boundary estimates, clearly distinct from
+  published thresholds and supported by validation.
+- Misconception analysis linking wrong choices to examiner explanations.
+- Targeted revision worksheets with progressively harder practice.
+- School logo and cover-page layout designer; student answer sheets and
+  structured response booklets.
+- Approved-only selection across both tags and crosswalks. Separate approval
+  from confidence. Preserve access to unreviewed material when requested.
+- Reusable reviewed student guidance with revision and model provenance
+  (below), plus the deferred direct question editor above.
 
 ### Additional exam-builder outputs (owner request, 27 December 2026)
 
-Planned, not implemented or verified by this roadmap update. Keep the ordinary
-question paper and separate mark scheme; add these as optional output versions:
+The combined copy and preview-only student commentary now exist alongside the
+ordinary paper and separate scheme. Long-term reuse remains planned:
 
 1. **Combined paper and mark scheme.** A copy containing each selected question
    followed by its linked answer or marking guidance, in exam order. Reuse the

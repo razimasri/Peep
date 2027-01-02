@@ -11,6 +11,12 @@ assemble and preview an exam from library questions.
 
 ## Exam maker
 
+**Undo** and **Redo** keep up to 50 draft changes during this editing session.
+Rebuild is one change. Close the preview to undo layout changes. Opening another
+paper starts a new history. **Collections** in Questions holds Favourites and
+named lists independently of exams. **Save to collection** keeps the whole
+question by source and label; adding it to an exam uses its current reading.
+
 Assessments shares the Questions search, filters and selection but keeps its own
 box layout. Drag a whole result to a gap in the bottom timeline or use **Add
 selected**. In Preview, focus a part or turn on **Multi-select parts** and
@@ -33,8 +39,9 @@ assessment objectives come from syllabus tags, approved or proposed (`syllabus-t
 When the paper contains equations or diagrams, **Check equations and diagrams**
 opens automatically. Compare each item with its original PDF region and choose
 **Looks right**, **Needs attention** or **Skip**. Reopen the checklist from the
-paper toolbar. The decisions last for this preview only, do not block printing
-and do not approve whole questions in the library.
+paper toolbar. A writable authoring library remembers decisions for unchanged
+items. Without a stable fingerprint or writable authoring storage they apply
+only to this preview. They do not block printing or approve whole questions.
 **Quality** shows the number of applicable checks without warnings. The print
 button opens the same checklist for numbering, page breaks, assets, marks,
 linked answers, repeats, balance and outstanding reviews. Warnings are not a
@@ -47,6 +54,10 @@ and linked answers to the default AI endpoint. Check the draft against the sourc
 edit it and approve it for printing. AI-assisted notes are labelled; no mark scheme
 is printed in this view. Notes last only until preview closes; print or save as PDF
 before closing. They are not saved in the exam file or the bank.
+**Download → Exam package (.zip)** includes the chosen linked versions,
+separate student papers and teacher keys, statistics and exam files. Approved
+guidance from this preview goes in its own folder. Inserts and covers are
+separate images. Keep the Teacher folder private.
 **Covers & inserts** takes physical pages from imported candidate PDFs, for example
 a periodic table or chemical-test notes from an original paper. **Suggested references**
 checks the pages Whiskers identified in the selected papers against their original PDFs,
@@ -200,6 +211,17 @@ similar wording using overlapping word pairs, not semantic equivalence.
 type and section and favouring similar topics and difficulty. Review the matches
 before adding them as separate one-off exams. No version is added if a slot
 cannot be filled. Reattach any audio and inserts each new exam needs.
+**Compare versions** puts the linked papers side by side by marks, difficulty,
+tasks, topics and question position. **Coverage** (also available from Balance)
+shows tagged syllabus points and objectives by question and part, distinguishing
+proposals from approvals.
+
+Use the **Task** selector in a section independently of paper type. For example,
+choose Paper 6, **Plan an investigation** and 7 marks on the task. The section
+total is separate: a three-mark plot may be part of a 13-mark question. The
+filter **Task type** finds questions containing a matching instruction. Expand
+**Task types** in Preview to check the wording and marks. These are English
+wording clues, not manually verified labels.
 
 In Guided, an open paper is shown as **cards by section** (`drawPaper` in `plan-view.js`), each
 section with its marks and a gap to fill. A card has **Swap** (up to three other questions of the
@@ -388,6 +410,11 @@ session-only development drafts, not bank edits or approval. No SVG geometry or
 general document editing is provided.
 
 ## Question explorer
+
+The extraction map in Preview highlights parts with missing content or uncertain
+readings. Open a part or **Compare with original** to see the source and current
+reading together. Highlighted words or numbers occur on only one side of the
+matched plain text. Inspect artwork, formulas and reading order separately.
 
 **Statistics** in the Questions header counts all matches for the current scope,
 search and filters, not just the visible page. Compare the share of questions with

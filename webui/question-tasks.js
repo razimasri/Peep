@@ -12,7 +12,7 @@ export const TASKS = {
 
 const rules = {
   plot: /\b(?:plot\b(?!\s+of\b)|(?:draw|sketch|construct|complete)\b[^.!?;]{0,68}\b(?:graph|line of best fit|curve of best fit|best[- ]fit (?:line|curve)|bar chart|histogram|scatter (?:diagram|plot)|axes)\b)/i,
-  graph: /\b(?:(?:use|using|from|read|interpret|describe|analyse|explain|estimate|determine)\b[^.!?;]{0,65}\b(?:graph|curve|chart|histogram)\b|(?:gradient|intercept) of (?:the |your )?(?:line|graph|curve)\b)/i,
+  graph: /\b(?:(?:use|using|from|read|interpret|describe|analyse|explain|estimate|determine)\b(?:[^.!?;]|\.(?=\d)){0,65}\b(?:graph|curve|chart|histogram)\b|(?:gradient|intercept) of (?:the |your )?(?:line|graph|curve)\b)/i,
   draw: /\b(?:draw|sketch|complete)\b[^.!?;]{0,65}\b(?:diagram|drawing|apparatus|circuit|ray|rays|image|structure|arrangement|field lines|cross.section|outline|shape|pattern|symbol|model|view|arrows?)\b/i,
   plan: /\b(?:(?:plan|design|devise|outline|describe)\s+(?:(?:a|an|the|your|suitable|simple|laboratory|controlled|practical|further|fair|scientific)\s+)*(?:experiment|investigation|experimental (?:method|procedure))\b|(?:write|produce|give)\s+(?:a |your )?(?:detailed )?plan\s+(?:for|to)\b|describe how (?:you|a student) (?:would|could) investigate\b)/i,
   table: /\b(?:draw|design|construct|complete|prepare)\b[^.!?;]{0,32}\btable\b/i,

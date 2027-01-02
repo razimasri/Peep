@@ -128,6 +128,8 @@ function compare({ bank, question, content, original }, entries, start) {
     const row = element("section"), { level, reason } = findings(entry);
     row.dataset.level = level;
     const source = element("div", "Loading original…"), copy = content.cloneNode(false);
+    source.setAttribute("aria-label", "Original PDF");
+    copy.setAttribute("aria-label", "Peep · current reading");
     copy.removeAttribute("id");
     copy.append(copyPart(entry.node));
     const pair = element("div", "", "comparison-pair");

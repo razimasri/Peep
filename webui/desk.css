@@ -1767,3 +1767,26 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
 .compare-text { margin: 0; padding-left: 1.4rem; overflow-wrap: anywhere; white-space: pre-line; }
 .compare-text .compare-only { background: var(--accent-wash); }
 @media (max-width: 40rem) { .compare-sides { grid-template-columns: minmax(0, 1fr); } }
+
+/* The extraction map uses the same part order and status marks as comparison. */
+#question-inspection { display: flex; flex-wrap: wrap; gap: .4rem .65rem; align-items: center; margin-block: .5rem; font-size: .87rem; }
+#question-inspection button { min-height: var(--compact-control-height); padding: .18rem .5rem; font-size: inherit; }
+.inspection-map { display: flex; flex-wrap: wrap; gap: .25rem; }
+.inspection-map button { background: var(--warm); }
+.inspection-map [data-level="check"], .question-comparison [data-level="check"] h3 { background: var(--accent-wash); color: var(--orange-dark); }
+.inspection-map [data-level="alert"], .question-comparison [data-level="alert"] h3 { background: #fbe2dd; color: #84291c; border-color: #cd9186; }
+.question-comparison { width: min(94vw, 84rem); max-height: 92dvh; }
+.question-comparison[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.question-comparison .dialog-body { overflow: auto; overscroll-behavior: contain; grid-template-columns: minmax(0, 1fr); scroll-padding-top: .5rem; }
+.question-comparison h3 { padding: .35rem .55rem; margin: 0 0 .7rem; background: var(--warm); font-size: .95rem; border-radius: var(--radius); }
+.comparison-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.comparison-heading { padding: .55rem 1rem; border-bottom: 1px solid var(--line); }
+.comparison-pair > div { min-width: 0; overflow-x: auto; overflow-wrap: anywhere; }
+.comparison-pair canvas { display: block; max-width: 100%; height: auto; margin-block: .3rem .8rem; }
+.comparison-pair mark { background: var(--accent-wash); color: var(--ink); font-weight: 600; }
+@media (max-width: 44rem) {
+  .question-comparison .panel-header { flex-wrap: wrap; }
+  .comparison-pair { grid-template-columns: minmax(0, 1fr); gap: .55rem; }
+  .comparison-heading { display: none; }
+  .comparison-pair > div::before { content: attr(aria-label); display: block; color: var(--muted); font: 600 .9rem var(--font); }
+}

@@ -17,6 +17,9 @@ const until = step => ({ until: step });
 // Operations of library-worker.js, and of js-extraction-worker.js that prepare a save.
 const LIBRARY = {
   question: { reads: 400, mb: 40, entries: 5000 },
+  // Exam checks are limited to the selected revisions. Task classification
+  // works on the already-read instruction blocks (zero additional DB reads).
+  checkedRevisions: ACTION,
   // A few seconds of what follows a new version, in slices.
   advanceWork: CHOSEN,
   paperTree: until("4b"), syllabusTagTree: until("4b"), statistics: until(6), paperNames: until("4b"), exportChoices: until("4b"),

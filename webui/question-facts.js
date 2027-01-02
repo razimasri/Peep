@@ -19,7 +19,7 @@ import { gunzipSync, gzipSync, strFromU8, strToU8 } from "./vendor/fflate-0.8.4/
 
 // Bump for any change to these rows or to the rules they are worked out by:
 // marks, sections, parts and difficulty. Every piece is then made again.
-export const FACTS_VERSION = "facts-v2";
+export const FACTS_VERSION = "facts-v3";
 const SLOT = 250, ADDITIONS = 25;
 // Papers, and questions with changed tags, that one save brings up to date itself.
 const MOST_PAPERS = 1000, MOST_TAGGED = 20000, MOST_RECORDED = 300;
