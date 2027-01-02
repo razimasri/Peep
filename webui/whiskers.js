@@ -370,7 +370,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     beginJob('update paper', `${found.length} unchanged`, { lock }, planMs);
     let saved = false;
     try {
-      const kept = new Set(await publishSame(bank, found.map(({ note }) => note)));
+      const kept = new Set(await publishSame(bank, found.map(({ note }) => note), pool.quiet));
       saved = true;
       for (const { candidate } of found) {
         // Noted or not, three times is enough: it waits for the library to be reopened.
@@ -382,7 +382,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         pool.saved();
         updated({ key: 'update:' + candidate.document_id, name: candidate.name, note: SAME_NOTE });
       }
-      detail({ papers: kept.size, waiting: pool.differing.length, ...turnNote, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed` });
+      detail({ papers: kept.size, waiting: pool.differing.length, ...turnNote, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed, ${pool.compared.again} again` });
     } catch (error) {
       if (unknownSave(error)) throw error;
       if (!(libraryBusy(error) || error.cause?.name === 'LibraryChanged')) throw error;
@@ -596,14 +596,14 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
             render();
             await pool.compare(bank);
             Object.assign(turnNote, { wait: Math.round(comparing - waited), comparing: Math.round(performance.now() - comparing) });
-          }
+          } else if (pool.left) await pool.compare(bank);
           // Papers that differ hold their workers until saved: with three waiting, this turn is theirs.
           let found = pool.differing.length >= 3 ? [] : pool.takeNotes();
           if (found.length) {
             if (await saveSame(found, planMs, planning - started)) replan = noted = true;
             else locked = true;
-            // The readers went on during that save: what they read is compared and noted
-            // in this turn too, round after round, so none waits a whole turn to be asked.
+            // The readers went on during that save: what they found unchanged is noted
+            // in this turn too, round after round.
             // Not while an import or a person waits, and not past half a minute.
             const until = performance.now() + 30000;
             for (let round = 2; !locked && pool.queue.length && !held() && !interruption && !queuedRequests().length && !busy(false) && performance.now() < until; round++) {
@@ -611,12 +611,9 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
               const waited = performance.now();
               phaseLabel = 'Reading ahead';
               render();
-              await pool.settleAll(3000);
-              const comparing = performance.now();
-              phaseLabel = 'Comparing with the stored readings';
-              render();
-              await pool.compare(bank);
-              Object.assign(turnNote, { wait: Math.round(comparing - waited), comparing: Math.round(performance.now() - comparing) });
+              // The readers ask by themselves (hosted-maintenance.js): the saver only waits for a few notes.
+              await pool.gather(4, 3000);
+              turnNote.wait = Math.round(performance.now() - waited);
               found = pool.differing.length >= 3 ? [] : pool.takeNotes();
               if (!found.length) break;
               if (!await saveSame(found, 0, 0)) locked = true;
@@ -700,7 +697,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
               if (next.length === limit) break;
             }
             slot = pool.take(bank, candidate, next);
-            detail({ worker: slot.warm ? "warm" : "cold", ...turnNote, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed`,
+            detail({ worker: slot.warm ? "warm" : "cold", ...turnNote, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed, ${pool.compared.again} again`,
               ...(pool.compared.error && { compareError: pool.compared.error }) });
             // Documents read meanwhile join this save, as long as nobody waits
             // for the library. Each frees its worker for the next in the plan.
@@ -717,7 +714,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
                   if (await library.files.hasOriginal(c.path)) return void pool.readAhead(library, c);
                 }
               };
-              const follower = { slot: joined, client: joined.client, options, joined: () => { refills.push(joining()); } };
+              const follower = { slot: joined, client: joined.client, options, joined: () => { pool.returned(joined); refills.push(joining()); } };
               const source = await sourceById(document_id);
               if (source?.sha256 !== sha256) return;
               if (joined.candidate.kind === 'mark_scheme') {
