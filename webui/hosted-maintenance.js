@@ -56,6 +56,7 @@ export function maintenancePool(width, onSaved) {
       if (error.name === "TimeLimit") slot.timedOut = error;
       if (generation === client.generation) client.cancel();
     } finally {
+      slot.done = true;
       slot.prepMs = Math.round(performance.now() - started);
     }
   }
@@ -79,6 +80,11 @@ export function maintenancePool(width, onSaved) {
   function feed(bank, items, most) {
     planned = new Map(items.map(item => [item.document_id, item]));
     reach = Math.min(most, clients.length - 1);
+    // What the plan no longer names gives its worker back.
+    for (const slot of [...ahead.values()]) {
+      const next = planned.get(slot.candidate.document_id);
+      if (!next || next.signature !== slot.candidate.signature || next.path !== slot.candidate.path) discard(slot);
+    }
     for (const [id, { candidate }] of noted) {
       const next = planned.get(id);
       if (!next || next.signature !== candidate.signature || next.path !== candidate.path) noted.delete(id);
@@ -171,7 +177,8 @@ export function maintenancePool(width, onSaved) {
     isNoted: id => noted.has(id),
     get notes() { return noted.size; },
     // Papers read ahead that differ, or could not be compared: each holds its worker until it is saved.
-    get differing() { return [...ahead.values()].filter(slot => slot.prepared && slot.checked).map(slot => slot.candidate.document_id); },
+    // So does one whose reading ahead failed: its save reads it again and says why.
+    get differing() { return [...ahead.values()].filter(slot => slot.prepared ? slot.checked : slot.done).map(slot => slot.candidate.document_id); },
     // Don't keep a whole library-update window resident during a long import.
     yieldToIntake() {
       if (ahead.size >= clients.length) releaseIdle();
