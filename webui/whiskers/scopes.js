@@ -88,6 +88,7 @@ export const SCOPES = Object.freeze({
     48: { affects: "all", why: "Corrected characters reach drawn text, tables and formulas; follows glyphs 44." },
     49: { affects: "all", why: "Bold and regular ranges inside one span; follows glyphs 46." },
     50: { affects: "all", why: "Weight and slant kept apart in one span; follows glyphs 47." },
+    51: { affects: "all", why: "An underline drawn in pieces under a run with scripts, or over a letter of the next line, can stand on any page of any paper or scheme; which pages print one is not stored." },
   },
   ib_written_layout: {
     39: { affects: [{ role: question, route: ["ib/written"] }],
@@ -125,6 +126,13 @@ export const SCOPES = Object.freeze({
       why: "Choice letters set as one string (\"B C D\") are told apart in Cambridge papers alone; older runs do not store which questions they are missing from." },
     56: { affects: [{ board: ["Cambridge"], syllabus: ["0610", "0625", "0653", "0654", "0973", "8024", "9701", "9702", "9708"], year: [2016, 2023] }],
       why: "The notice \"To avoid the issue of disclosure\" is left out. The whole library's word index holds it in 17 multiple-choice papers, all of these syllabuses and years." },
+    57: { affects: "all", why: "Halves of a fraction either side of a drawn bar, and a nuclide's prescript after an arrow or sign: which papers print them is not stored. Only multiple choice has this component." },
+  },
+  mcq_notation: {
+    57: { affects: "all", why: "Fractions, underlined species and nuclides in any choice or stem; which papers print them is not stored. Only multiple choice has this component." },
+  },
+  written_notation: {
+    88: { affects: "all", why: "A nuclide's number with a kerned pair, and lines with a bracket whose glyphs stand a hair apart (ligatures), in any written paper and the schemes read through it; which hold them is not stored." },
   },
   scheme_layout: {
     13: { affects: "all", why: "Any scheme can hold the labels, totals, shading or turned pages read now; older runs do not store them. Only mark schemes have this component." },

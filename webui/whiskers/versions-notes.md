@@ -447,6 +447,10 @@ The comments below were moved verbatim from [the component registry](versions.js
   // 48: share resolved characters with drawn text, tables and formula regions.
   // 49: preserve verified bold and regular ranges in the same source span.
   // 50: aligned source ranges preserve weight and slant independently.
+  // 51 (underlines.js): an underline Word draws piece by piece under a run
+  // with scripts (H₃O⁺, NH₄⁺, HCl with its italic l) is one underline; a line
+  // under a rule is a denominator only when its baseline is within 1.5 em
+  // (an underlined "C" over the next choice's "C").
 ```
 
 ## `mcq_layout`
@@ -561,6 +565,11 @@ The comments below were moved verbatim from [the component registry](versions.js
   // ("Vraag 3") or, set from the right, by a number at the right margin; tick
   // boxes ruled as four lines or left of their letters; five options; a list of
   // statements below the questions that share it.
+  // 57: a line ending in a lowered figure and the next opening with a raised
+  // one are halves of a fraction, not a charge on a subscript, when a short
+  // drawn bar lies between them (mgh − ½mv²); a lone script-size number after
+  // an operator is the next symbol's prescript, not the operator's
+  // continuation ("Am →" | "247" of ²⁴⁷₉₇Np).
 ```
 
 ## `written_layout`
@@ -1429,6 +1438,15 @@ The comments below were moved verbatim from [the component registry](versions.js
   // whole chemical formula, a unit with its power, a letter with its script.
   // mcq_notation 56: such a formula always has a font (a paper could not be saved), and one
   // in a table's cell, whose text says the same, leaves the table whole.
+  // mcq_notation 57 (mcq-math.js, nuclides.js): stacked fractions with
+  // abbreviations (p.d.), bars up to 400 pt, parts placed by their ink where
+  // Word leaves a trailing blank on another row, a raised figure after a blank
+  // (V²/R); inline fractions whose halves are both fused into lines (mgh − ½mv²,
+  // "X = ½ × Y"), and the term after one with its scripts (½mv², ½(mv)²), with
+  // algebra before it in one formula (Vt sin θ + ½gt², E = ³⁄₂kT); an underlined
+  // species keeps its coefficient outside the underline ({2\underline{\ce{HCl}}});
+  // nuclides in blocks the layout joined (²⁴₁₁Na → ²⁴₁₂Mg, ²₁H⁺), and kerned digit
+  // pairs of a nuclide's number (11 in Arial).
 ```
 
 ## `written_notation`
@@ -1853,6 +1871,9 @@ The comments below were moved verbatim from [the component registry](versions.js
   // last rule as mcq_notation 55: "$0.5$, $0.5^{3}$ and $0.5^{5}$" is not
   // reached (the first 0.5 has no script), "0.5³" becomes "$0.5^{3}$".
   // written_notation 87: as mcq_notation 56.
+  // written_notation 88: kerned digit pairs of a nuclide's number (nuclides.js,
+  // as mcq_notation 57); glyphOrder keeps origins under 0.05 pt apart in printed
+  // order (a ligature's widthless second letter: "inflation", not "infal tion").
 ```
 
 ## `mcq_typography`

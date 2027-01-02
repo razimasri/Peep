@@ -1562,7 +1562,9 @@ function glyphOrder(members, raw, text, values = new Map(), baseline = null) {
     for (const c of Array.from(value)) chars.push([c, c.trim() ? glyphs[k++] : null]);
     ink.push(...glyphs);
   }
-  const order = [...ink].sort((a, b) => a.origin[0] - b.origin[0]);
+  // (Origins a hair apart keep their printed order: the widthless second
+  // letter of a ligature, fl of "inflation", can stand 0.01 pt past the next.)
+  const order = [...ink].sort((a, b) => Math.abs(a.origin[0] - b.origin[0]) < 0.05 ? 0 : a.origin[0] - b.origin[0]);
   // Runs that only touch (the "a" and ")²" of (x + a)², each a line of its
   // own, their boxes a hair over each other) are read in order as they are.
   if (members.length < 2 && order.every((g, i) => g === ink[i])) return null;

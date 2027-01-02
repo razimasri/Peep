@@ -216,7 +216,7 @@ export function questionLayout(
     if (y1 - y0 > 1.2 || x1 - x0 < 2 || gridRule(drawing.bbox)) return false;
     const over = (box) => {
       const middle = (box[0] + box[2]) / 2;
-      return x0 - 1 <= middle && middle <= x1 + 1 && box[2] - box[0] <= (x1 - x0) + 2;
+      return x0 - 1 <= middle && middle <= x1 + 1 && box[2] - box[0] <= (x1 - x0) + 3;
     };
     const gap = (box) => (box[3] - box[1]) * 0.6;
     const boxes = Object.values(lines).map(ink);
@@ -560,10 +560,25 @@ export function questionLayout(
     // (neither has subscripts, which nuclide prescripts would), or a charge
     // stacks on the left's closing subscript ("CrO₄" | "²⁻(aq) + …").
     // A piece ending in an operator ("CO(g) ⇌" | "CH₃OH(g)") continues too.
+    // (Figures with a short drawn bar between them are halves of a fraction,
+    // no charge on a subscript: the "2" ending "mgh – 2" and the "1" opening
+    // "1 mv²" of mgh − ½mv².)
+    const barred = (left, right) => {
+      const low = left.spans.filter((span) => span.text.trim()).at(-1), high = right.spans.filter((span) => span.text.trim())[0];
+      return Boolean(low?.bbox && high?.bbox) && drawings.some(({ bbox: [x0, y0, x1, y1] }) =>
+        y1 - y0 <= 1.2 && x1 - x0 <= 30 && y0 >= high.origin[1] - 0.5 && y1 <= low.origin[1] - low.size * 0.5 &&
+        x0 <= Math.min(low.bbox[2], high.bbox[2]) && x1 >= Math.max(low.bbox[0], high.bbox[0]));
+    };
+    // (A lone script-size number after the operator is the prescript of the
+    // symbol after it: the mass number 247 of Np in "Am →" | "247".)
+    const prescript = (left, right) => {
+      const ink = right.spans.filter((span) => span.text.trim()), size = Math.max(0, ...left.spans.filter((span) => span.text.trim()).map((span) => span.size));
+      return ink.length > 0 && ink.every((span) => span.size < size * 0.85) && /^[\d\s]+$/.test(normalize(right));
+    };
     const joins = (left, right) => {
       const a = rowScripts(left), b = rowScripts(right);
-      return (a.endsRaised && !a.lowered && !b.lowered) || (a.endsLowered && b.startsRaised) ||
-        /[→⇌⇋←+=]$/.test(normalize(left));
+      return (a.endsRaised && !a.lowered && !b.lowered) || (a.endsLowered && b.startsRaised && !barred(left, right)) ||
+        (/[→⇌⇋←+=]$/.test(normalize(left)) && !prescript(left, right));
     };
     // An arrow is printed with wide spaces either side ("CH₃CHBrCH₃ →" | "Q").
     const meets = (gap, left, right) =>

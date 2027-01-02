@@ -265,7 +265,9 @@ const roots = (spans) => spans.map((span, i) => {
 // Neighbouring pieces of one span join again (the script "esc" of v_esc).
 const rejoin = (spans) => spans.reduce((out, span) => {
   const last = out.at(-1);
-  if (last && span.from && last.from === span.from && Boolean(last.radical) === Boolean(span.radical))
+  if (last && span.from && last.from === span.from && Boolean(last.radical) === Boolean(span.radical) &&
+      // A raised figure after a blank on the line ("V ²") keeps its own height.
+      (last.text.trim() || Math.abs(last.origin[1] - span.origin[1]) <= 0.1 * span.size))
     out[out.length - 1] = { ...last, text: last.text + span.text, bbox: union([last.bbox, span.bbox]) };
   else out.push(span);
   return out;
@@ -304,6 +306,8 @@ function partReading(blocks, lines, raw) {
     previous = joined;
     joined = joined.replace(/([\^_])\{([^{}]*)\}\s*\1\{([^{}]*)\}/g, (_, mark, a, b) => mark + "{" + a + b + "}");
   }
+  // An abbreviation is a word, its full stops part of it: \text{p.d.}.
+  joined = joined.replace(/(?<![A-Za-z\\])(?:[A-Za-z]\.){2,}/g, "\\text{$&}").replace(/\}\((?=\\text)/g, "}\\ (");
   return { text, latex: joined.replace(/\uE000/g, rootOpening("√")).replace(/\uE001/g, "}") };
 }
 // The extension can occur on either side, but alone identifies neither.
@@ -317,16 +321,26 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
   const glyphsOf = (block) => sources.get(block) ?? blockGlyphs(block, lines, raw, true);
   const free = (block) => !used.has(block) && block.kind === "text" && !block.owner && glyphsOf(block).length;
   const part = (blocks) => partReading(blocks, lines, raw);
+  // Word ends the row with a blank that can belong to the denominator's line
+  // and stretches its box up to the row: such a line is placed by its ink.
+  const boxes = new Map(), boxOf = (block) => {
+    if (!boxes.has(block)) {
+      const glyphs = glyphsOf(block), ink = glyphs.filter((g) => g.c.trim());
+      boxes.set(block, ink.length && glyphs.some((g) => !g.c.trim() && ink.every((other) => Math.abs(other.origin[1] - g.origin[1]) > 0.4 * other.size))
+        ? union(ink.map((g) => g.bbox)) : block.box);
+    }
+    return boxes.get(block);
+  };
   for (const rule of rules) {
     // A wider bar is a ratio of words only when both parts are centred on
     // it and span most of it.
-    if (width(rule) < 2 || width(rule) > 300 || height(rule) >= 0.8) continue;
+    if (width(rule) < 2 || width(rule) > 400 || height(rule) >= 0.8) continue;
     const near = (block, side) => {
-      const h = height(block.box);
-      return withinBarSpan(rule, block.box, 1) &&
+      const box = boxOf(block), h = height(box);
+      return withinBarSpan(rule, box, 1) &&
         (side === "up"
-          ? block.box[3] <= rule[1] + 1 && rule[1] - block.box[3] <= h * 0.8
-          : block.box[1] >= rule[3] - 1 && block.box[1] - rule[3] <= h * 0.8);
+          ? box[3] <= rule[1] + 1 && rule[1] - box[3] <= h * 0.8
+          : box[1] >= rule[3] - 1 && box[1] - rule[3] <= h * 0.8);
     };
     // A part takes the blocks touching it on its row (a lowered "in" of V_in).
     const grow = (found) => {
@@ -334,10 +348,10 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
         added = false;
         for (const block of layout)
           if (free(block) && !found.includes(block) && found.some((other) => {
-            const h = Math.min(height(other.box), height(block.box));
-            return Math.min(other.box[3], block.box[3]) - Math.max(other.box[1], block.box[1]) > h * 0.3 &&
-              Math.max(block.box[0] - other.box[2], other.box[0] - block.box[2]) <= h * 0.3 &&
-              withinBarSpan(rule, block.box, 1);
+            const a = boxOf(other), b = boxOf(block), h = Math.min(height(a), height(b));
+            return Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > h * 0.3 &&
+              Math.max(b[0] - a[2], a[0] - b[2]) <= h * 0.3 &&
+              withinBarSpan(rule, b, 1);
           })) {
             found.push(block);
             added = true;
@@ -352,15 +366,15 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
     // The wider part spans most of a wide bar; the other may be narrower,
     // centred under it ("useful energy output + wasted energy output" over
     // "total energy input").
-    const centred = (found) => barOffset(rule, union(found.map((block) => block.box))) <= width(rule) * 0.1,
-      spanned = Math.max(...[upper, lower].map((found) => width(union(found.map((block) => block.box)))));
+    const centred = (found) => barOffset(rule, union(found.map(boxOf))) <= width(rule) * 0.1,
+      spanned = Math.max(...[upper, lower].map((found) => width(union(found.map(boxOf)))));
     if (width(rule) > 80 && !(centred(upper) && centred(lower) && spanned >= width(rule) * 0.6)) continue;
     const choice = upper[0].choice ?? null;
     if ([...upper, ...lower].some((block) => (block.choice ?? null) !== choice)) continue;
     // A part with an unread glyph-sized shape among its pieces (the thin
     // filled minus of 10⁻³) would lose it: not read.
     if ([upper, lower].some((found) => {
-      const box = union(found.map((block) => block.box)), line = Math.max(...found.map((block) => height(block.box)));
+      const box = union(found.map(boxOf)), line = Math.max(...found.map((block) => height(block.box)));
       return fills.some((fill) => fill[0] < box[2] && fill[2] > box[0] && fill[1] < box[3] && fill[3] > box[1] &&
         fill[2] - fill[0] <= line && fill[3] - fill[1] <= line);
     }))
@@ -368,8 +382,9 @@ function* stackedFractions(layout, sources, rules, lines, raw, fills = []) {
     const top = part(upper), bottom = part(lower);
     // A decimal point between digits belongs to its number (9.8, 3.3 × 10⁻⁶).
     // Numbers apart with nothing read between them ("6400  1000", an operator
-    // drawn as a shape) are not one part; digit groups ("10 044") are.
-    if (!top.text || !bottom.text || !/^[\p{L}\d()+\-−–×√∆ ]+$/u.test((top.text + bottom.text).replace(/(?<=\d)\.(?=\d)/g, "")) ||
+    // drawn as a shape) are not one part; digit groups ("10 044") are. So do
+    // the full stops of an abbreviation ("p.d.", "e.m.f.").
+    if (!top.text || !bottom.text || !/^[\p{L}\d()+\-−–×√∆ ]+$/u.test((top.text + " " + bottom.text).replace(/(?<=\d)\.(?=\d)/g, "").replace(/(?<!\p{L})(?:\p{L}\.){2,}/gu, "")) ||
         [top.text, bottom.text].some((value) => /\d\s+\d/.test(value.replace(/(?<![\d.])\d{1,3}(?: \d{3})+(?!\d)/g, "N"))))
       continue;
     // A bracket drawn in pieces around the fraction (⎛ ⎜ ⎝ … ⎞ ⎟ ⎠) wraps it,
@@ -619,20 +634,30 @@ function* inlineFractions(layout, sources, rules, lines, raw) {
         .filter((g) => g !== digit && g.c.trim())
         .every((g) => (".,;:!?".includes(g.c) && g.origin[0] > digit.origin[0]) || (g.c === "√" && g.origin[0] < digit.origin[0]));
     // Both halves alone are a stacked fraction (stackedFractions).
-    const lead = bare(top, a) ? (bare(bottom, b) ? null : "a") : bare(bottom, b) ? "b" : null;
+    let lead = bare(top, a) ? (bare(bottom, b) ? null : "a") : bare(bottom, b) ? "b" : null;
+    // Both halves fused, one ending its line and the other opening the next
+    // on the row ("mgh – 2" and "1 mv²" of mgh − ½mv²): the line the half
+    // ends holds what comes before the fraction, the other what comes after.
+    const ink = (block) => sources.get(block).filter((g) => g.c.trim()),
+      ends = (block, digit) => ink(block).length > 1 && ink(block).at(-1) === digit,
+      opens = (block, digit) => ink(block).length > 1 && ink(block)[0] === digit,
+      fused = !lead && (ends(bottom, b) && opens(top, a) ? "a" : ends(top, a) && opens(bottom, b) ? "b" : null);
+    lead ||= fused;
     if (!lead) continue;
     const [host, digit, loose, looseDigit] =
       lead === "a" ? [bottom, b, top, a] : [top, a, bottom, b];
     if (owned(host, loose)) continue;
-    const remainder = sources
+    const remainder = fused ? [] : sources
       .get(loose)
       .filter((g) => g !== looseDigit && g.c.trim());
     const base = sources.get(host),
-      at = base.indexOf(digit);
+      at = base.indexOf(digit),
+      opening = sources.get(loose),
+      from = opening.indexOf(looseDigit);
     // The fused half stands apart in its line; a letter touching it (the R
     // of ΔR) makes the line a part of a stacked fraction, not prose.
-    const apart = (g) => !g || !g.c.trim() || Math.max(g.bbox[0] - digit.bbox[2], digit.bbox[0] - g.bbox[2]) >= digit.size * 0.1;
-    if (!apart(base[at - 1]) || !apart(base[at + 1])) continue;
+    const apart = (g, half = digit) => !g || !g.c.trim() || Math.max(g.bbox[0] - half.bbox[2], half.bbox[0] - g.bbox[2]) >= half.size * 0.1;
+    if (!apart(base[at - 1]) || !apart(base[at + 1]) || (fused && !apart(opening[from + 1], looseDigit))) continue;
     const
       prefix = base
         .slice(0, at)
@@ -672,7 +697,7 @@ function* inlineFractions(layout, sources, rules, lines, raw) {
       "/" +
       b.c +
       suffix +
-      remainder.map((g) => g.c).join("");
+      (fused ? opening.slice(from + 1).map((g) => g.c).join("").trimEnd() : remainder.map((g) => g.c).join(""));
     const anchors = [
         ...base,
         ...sources.get(loose),
@@ -693,15 +718,28 @@ function* inlineFractions(layout, sources, rules, lines, raw) {
       owner: top.owner === bottom.owner ? host.owner : null,
     };
     const start = Array.from(lead_text + prefix).length;
-    // A fraction coefficient and the variable after it, alone in their
-    // choice, are one formula: ¼I₀ (an italic letter, or Greek in a symbol
-    // font, with smaller scripts only).
-    const after = base.slice(at + 1).filter((g) => g.c.trim()),
-      variable = !lead_text && !prefix && !remainder.length && host.choice && after.length > 0 &&
-        /\p{L}/u.test(after[0].c) && (slanted(after[0]) || (/[\u0370-\u03ff]/u.test(after[0].c) && /symbol/i.test(after[0].font))) &&
-        after.slice(1).every((g) => g.size < after[0].size * 0.85),
-      reading = variable && scriptLineLatex({ spans: piecesOf(lines, raw, host.lines[0]).filter((span) => span.origin[0] > digit.origin[0] + 0.1) }, { numbers: true }),
-      whole = reading ? [...after, a, b] : [a, b];
+    // A fraction coefficient and the term after it, ending their block, are
+    // one formula: ¼I₀, ½mv², ½(mv)² (italic letters, or Greek in a symbol
+    // font, and brackets, with smaller scripts), alone in a choice or after
+    // algebra, which joins the formula: italic letters, function names and
+    // operators (mgh − ½mv², Vt sin θ + ½gt², E = ³⁄₂kT).
+    const [termLine, termDigit, termGlyphs] = fused ? [loose.lines[0], looseDigit, opening.slice(from + 1)] : [host.lines[0], digit, base.slice(at + 1)],
+      after = termGlyphs.filter((g) => g.c.trim()),
+      letter = (g) => /\p{L}/u.test(g.c) && (slanted(g) || (/[\u0370-\u03ff]/u.test(g.c) && /symbol/i.test(g.font))),
+      full = after.filter((g) => g.size >= after[0].size * 0.85),
+      term = after.length > 0 && (letter(after[0]) || (after[0].c === "(" && after[1] && letter(after[1]))) &&
+        full.every((g) => letter(g) || /^[()]$/.test(g.c)) &&
+        full.filter((g) => g.c === "(").length === full.filter((g) => g.c === ")").length,
+      before = base.slice(0, at).filter((g) => g.c.trim()),
+      shape = before.map((g) => (letter(g) || /[\u0370-\u03ff]/u.test(g.c) ? "x" : g.c)).join(""),
+      algebra = Boolean(prefix) && letter(before[0]) && /^(?:x|[=+\-−–×]|sin|cos|tan)+$/.test(shape),
+      variable = !lead_text && !remainder.length && term && (algebra || (!prefix && host.choice)),
+      leading = variable && algebra &&
+        scriptLineLatex({ spans: piecesOf(lines, raw, host.lines[0]).filter((span) => span.origin[0] < digit.origin[0] - 0.1) }, { numbers: true })
+          // (Its function names, printed upright, are operators: \sin θ.)
+          ?.replace(/(?<![\\A-Za-z])(sin|cos|tan)(?![A-Za-z])/g, (name) => (shape.includes(name) ? "\\" + name : name)),
+      reading = variable && (!algebra || leading) && scriptLineLatex({ spans: piecesOf(lines, raw, termLine).filter((span) => span.origin[0] > termDigit.origin[0] + 0.1) }, { numbers: true }),
+      whole = reading ? [...(leading ? before : []), ...after, a, b] : [a, b];
     if (reading) block.kind = "equation";
     used.add(top);
     used.add(bottom);
@@ -713,9 +751,9 @@ function* inlineFractions(layout, sources, rules, lines, raw) {
         text,
         formulas: [
           {
-            start,
+            start: reading && leading ? 0 : start,
             end: reading ? Array.from(text).length : start + 3,
-            latex: fractionLatex(a.c, b.c) + (reading ? " " + reading : ""),
+            latex: (reading && leading ? leading.replace(/\s+/g, " ") + " " : "") + fractionLatex(a.c, b.c) + (reading ? " " + reading : ""),
             box: mathBounds(whole, [rule]),
             font_family: a.font.split(",")[0].replace(/MT$/, ""),
             font_size: Math.max(a.size, b.size),
@@ -887,7 +925,8 @@ function sentenceEquation(text) {
 }
 // An underlined species of a reaction ("the underlined substance") keeps its
 // underline: \ce{{\underline{\ce{C2H5OH}}} + O^{2-} -> …}. Each run of
-// underlined glyphs names the species token it spells.
+// underlined glyphs names the species token it spells; a coefficient printed
+// before it is not underlined: {2\underline{\ce{HCl}}}.
 function underlineSpecies(latex, glyphs) {
   if (!latex.startsWith("\\ce{")) return latex;
   const runs = [];
@@ -903,8 +942,11 @@ function underlineSpecies(latex, glyphs) {
   const flat = (value) => value.normalize("NFKC").replace(/[\s{}^_]/g, "").replace(/[–−]/g, "-");
   const tokens = latex.slice(4, -1).split(" ");
   for (const run of runs) {
-    const index = tokens.findIndex((token) => !token.startsWith("{\\underline") && flat(token) === flat(run.map((glyph) => glyph.c).join("")));
+    const spelt = flat(run.map((glyph) => glyph.c).join("")), free = (token) => !/^\{\d*\\underline/.test(token),
+      index = tokens.findIndex((token) => free(token) && flat(token) === spelt),
+      counted = index < 0 ? tokens.findIndex((token) => free(token) && /^\d+\D/.test(token) && flat(token.replace(/^\d+/, "")) === spelt) : -1;
     if (index >= 0) tokens[index] = "{\\underline{\\ce{" + tokens[index] + "}}}";
+    else if (counted >= 0) tokens[counted] = tokens[counted].replace(/^(\d+)(.*)$/, "{$1\\underline{\\ce{$2}}}");
   }
   return "\\ce{" + tokens.join(" ") + "}";
 }
@@ -1200,6 +1242,18 @@ export function mcqExpressions(layout, lines, raw, paths) {
       if (!byChoice.has(block.choice)) byChoice.set(block.choice, []);
       byChoice.get(block.choice).push(block);
     }
+  // The layout joins a row's pieces into blocks of several lines ("²⁴Na" |
+  // "→" | "²⁴Mg +", a charge on its symbol "H" | "⁺"): a nuclide may stand in
+  // them too (²⁴₁₁Na, ²₁H⁺), but nothing else the nuclide reader finds (the
+  // ½F of "calculated as ½Fx", which the fraction rules read).
+  const rows = new Set();
+  for (const block of layout)
+    if (!consumed.has(block) && block.kind === "text" && !block.owner && block.choice && block.lines.length > 1 && !sources.has(block)) {
+      rows.add(block);
+      sources.set(block, blockGlyphs(block, lines, raw, true));
+      if (!byChoice.has(block.choice)) byChoice.set(block.choice, []);
+      byChoice.get(block.choice).push(block);
+    }
   for (const [choice, blocks] of byChoice) {
     const anchors = blocks
         .flatMap((block) => sources.get(block))
@@ -1218,6 +1272,7 @@ export function mcqExpressions(layout, lines, raw, paths) {
     }
     for (const { group, text, latex } of nuclides(anchors)) {
       if ([...group].some((glyph) => used.has(glyph))) continue;
+      if (!latex.startsWith("\\ce{") && blocks.some((block) => rows.has(block) && sources.get(block).some((glyph) => group.has(glyph)))) continue;
       for (const glyph of group) used.add(glyph);
       const ids = blocks
         .filter((block) => sources.get(block).some((glyph) => group.has(glyph)))

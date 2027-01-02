@@ -30,13 +30,14 @@ function rules(path) {
 // A line of text set under a rule as a denominator (or the lower line of a
 // stacked "quantity / unit" title): its letters' bodies lie below the rule,
 // its font box (which stands about a third of an em above capitals, so it
-// may reach above the rule) within an em of it, and nothing on its baseline
+// may reach above the rule) within an em of it, its baseline within 1.5 em
+// (the next line of a list, under an underlined letter, is farther), and nothing on its baseline
 // runs on past either end of the rule. The next line of prose under an
 // underlined word runs on past the rule on the same baseline; text beside a
 // fraction (an "=", a whole number) sits on the main line, higher.
 function denominator(rule, chars, over) {
   const under = chars.filter((char) => over(char) && char.origin[1] - rule.y >= 0.5 * char.size &&
-    char.bbox[1] - rule.y <= char.size);
+    char.origin[1] - rule.y <= 1.5 * char.size && char.bbox[1] - rule.y <= char.size);
   if (!under.length) return false;
   const em = Math.max(...under.map((char) => char.size)),
     baseline = (char) => under.some((other) => Math.abs(char.origin[1] - other.origin[1]) <= 0.05 * em);
@@ -169,12 +170,65 @@ function plusMinus(sign, { raw, lines }) {
   return true;
 }
 
+// Word underlines a run holding scripts piece by piece: each piece under its
+// own glyphs, lower and thinner under a subscript, raised under a superscript
+// (H₃O⁺ in three pieces, NH₄⁺ in three). The pieces meet end to end, so each
+// alone meets another rule: a chain of single rules, each starting where the
+// last ends and within a script's rise of it, is read as one underline at the
+// height of its longest piece. Its outer ends must still end in open space.
+function chains(paths) {
+  const singles = paths.flatMap((path) => {
+    const found = rules(path);
+    return found?.length === 1 ? [{ path, ...found[0] }] : [];
+  }).sort((p, q) => p.x0 - q.x0);
+  const next = new Map(), taken = new Set();
+  for (const piece of singles) {
+    const after = singles.filter((other) => other !== piece && !taken.has(other) && Math.abs(other.x0 - piece.x1) <= 0.6 && Math.abs(other.y - piece.y) <= 8)
+      .sort((p, q) => Math.abs(p.y - piece.y) - Math.abs(q.y - piece.y))[0];
+    if (after) {
+      next.set(piece, after);
+      taken.add(after);
+    }
+  }
+  return singles.filter((piece) => next.has(piece) && !taken.has(piece)).map((first) => {
+    const members = [first];
+    while (next.has(members.at(-1))) members.push(next.get(members.at(-1)));
+    return members;
+  });
+}
+
+// An end of a chain meets a rule outside it.
+function chainJoined(members, thin) {
+  const own = new Set(members.map((member) => member.path));
+  return [[members[0], members[0].x0], [members.at(-1), members.at(-1).x1]].some(([piece, x]) =>
+    (thin.get(Math.floor(piece.y / BAND)) ?? []).some((other) => {
+      if (own.has(other.path ?? other)) return false;
+      const [x0, y0, x1, y1] = other.bbox;
+      return y0 - 1 <= piece.y && piece.y <= y1 + 1 && x0 - 1 <= x && x <= x1 + 1;
+    }));
+}
+
 export function readUnderlines(evidence) {
   const raw = evidence.pageText?.raw;
   if (!raw) return;
   const read = new Set();
   let lines, thin;
+  const chained = new Set();
+  for (const members of chains(evidence.paths)) {
+    thin ??= thinRules(evidence.paths);
+    if (chainJoined(members, thin)) continue;
+    lines ??= measure(raw);
+    const main = members.reduce((p, q) => (q.x1 - q.x0 > p.x1 - p.x0 ? q : p)),
+      covered = underlined({ x0: members[0].x0, x1: members.at(-1).x1, y: main.y }, raw, lines);
+    if (!covered) continue;
+    for (const char of covered) char.underline = true;
+    for (const member of members) {
+      read.add(member.path.seqno);
+      chained.add(member.path);
+    }
+  }
   for (const path of evidence.paths) {
+    if (chained.has(path)) continue;
     const found = rules(path);
     if (found?.length) thin ??= thinRules(evidence.paths);
     if (!found?.length || found.some((rule) => joined(rule, path, thin))) continue;

@@ -13584,3 +13584,61 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   5 of 0653 and 0654, 8 of 9702, 24 of 9716, 2 of 9717, 2 of 9719; the other schemes read as before.
   One of each kind compared with print.
 - **Left:** 9719 w16 P22 and P23 print "[1]" under the answer inside its cell: the parts have no maximum.
+
+### Fractions, underlines and nuclides in multiple choice; ligatures in word order (page_text 51, mcq_layout 57, mcq_notation 57, written_notation 88)
+
+- **Date:** 2027-01-02. The faults of the maths handover of 2 January
+  (`/home/node/peep-maths-handover/HANDOVER.md`), each compared with the printed page
+  by Claude before and after. The trial patch `fractions-untested.patch` was judged
+  part by part: each of its four parts and the 3 pt allowance in `mcq-layout.js`
+  is needed by at least one mended fraction and changes nothing else; all are kept.
+- **Stacked fractions (mcq-math.js `stackedFractions`, `partReading`):** abbreviations
+  (p.d., e.m.f.) are words of a part, `\text{p.d.}`; bars up to 400 pt; a line whose
+  trailing blank Word set on another row is placed by its ink, also when a part
+  takes its row's neighbours (`grow`: "A" over "2" of 0653 w24 P22 Q39); a raised
+  figure after a blank keeps its height (V²/R); a part may be 3 pt wider than its
+  bar (a Symbol λ). Mended: 0653 s25 P23 Q38, s24 P13 Q39, s24 P21 Q30 (mg/h, which
+  is what the page prints) and Q38, s24 P22 Q14, s21 P22 Q34, m24 P22 Q40 A, w24 P22
+  Q39 A; also 0625 m23 P22 Q40 (1/d), 9702 w25 P11 Q31 D, 0653 s25 P13 Q37 (V/I).
+- **Inline fractions (`inlineFractions`; mcq-layout.js `joins`):** both halves fused,
+  one ending its line and the other opening the next ("density of X = 2" | "1 ×
+  density of Y"); the charge-on-subscript join no longer takes halves with a short
+  drawn bar between them. The term after a fraction (italic letters, brackets,
+  smaller scripts) is one formula with it, after nothing in a choice or after
+  algebra (italic letters, Greek, upright sin/cos/tan set as operators, operators)
+  anywhere: ½mv², ½(mv)², mgh − ½mv², Vt sin θ + ½gt², E = ³⁄₂kT. Mended: 0653 s24
+  P21 Q30 KE, 0625 s16 P22 Q9, 0653 w08 P1 Q30; also 9702 m22 P12 Q10, s16 P13 Q7,
+  s15 P12 Q2.
+- **Underlines (underlines.js; mcq-math.js `underlineSpecies`):** Word underlines a
+  run with scripts in pieces, lower under a subscript, raised under a superscript;
+  each piece met the next and was taken for ruling. A chain of single rules, end to
+  end within 8 pt of height, is one underline at its longest piece's height, its
+  outer ends in open space. A rule is a fraction bar over a line only when that
+  line's baseline is within 1.5 em (the "C" of the next choice under an underlined
+  "C"). A coefficient stays outside the underline: `{2\underline{\ce{HCl}}}` (the
+  same braced form as `{\underline{\ce{ZnO}}}`; neither seen in a browser). Mended:
+  0971 s21 P21 Q21 (the pieces were also cut out as figures), 0653 s22 P21 Q18, y25 P1 Q17.
+- **Nuclides (mcq-layout.js `joins`; mcq-math.js; nuclides.js `leftScript`):** a lone
+  script-size number after an arrow or sign is the next symbol's prescript; blocks
+  the layout joined are searched for nuclides (only `\ce` ones); a kerned digit pair
+  may overlap by a tenth of its size (Arial "11"). Mended: 0625 s16 P21 Q38, 0972
+  s25 P21 Q36, 0653 s21 P12 Q16 B; also ³⁹₁₉K⁺ (9701 s13 P11 Q5), ⁴¹₁₉K⁺ (IB Chemistry
+  Nov 2024 HL P2), ¹¹¹₄₇Ag (0652 w16 P21), 0972 s19 P21, ¹³₆C in 9702 s16 P13 Q38 A, B, D.
+- **Word order (written-math.js `glyphOrder`, reported by the session on ERRORS-FOUND
+  section 9):** origins under 0.05 pt apart keep their printed order; the widthless
+  second letter of a ligature stood 0.01 pt past the next letter ("infal tion",
+  "text(paragraph ➋)", IB Economics May 2014 HL P2 4(a)(i)).
+- **Left (in the handover with reasons):** 0653 w07 P1 Q19 (a 6.5 em drawn arrow; the
+  drawn-arrow reader is written-only and stops at 3 em), 0653 s19 P21 Q27 C (bonds
+  drawn through a repeat unit's brackets: notation is the owner's choice), "V²R",
+  "P = V²I" left as Unicode (plainScripts reads one letter with its script only),
+  9702 m21 P12 Q20 A "1 2 Fx" (halves fused in a block joined by another rule),
+  0653 s21 P12 Q16 A and B (the nuclide stands after its sentence), 9702 s16 P13 Q38 C
+  and the antineutrino's bar.
+- **Check:** on main b2f8ccd before and after: the 73 readable corpus papers (confirmed
+  lines 627 of 627 on both), 80 others (the 27 papers of the handover, 52 sampled
+  multiple-choice papers of 0610, 0625, 0652, 0653, 0654, 0971, 0972, 9700, 9701, 9702,
+  and IB Economics May 2014 HL P2) and 30 sample mark schemes (identical but for the
+  version numbers). 3 corpus papers and 23 others changed; every changed line was read
+  against the page. One change that made "½Fx" worse (9702 m21 P12 Q20 A) was found
+  and taken back before this check. Not seen in a browser.

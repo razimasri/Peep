@@ -37,7 +37,8 @@ function leftScript(glyphs, base, above, x = base.origin[0]) {
   )
     return [];
   // The script runs left through touching glyphs of its size and baseline:
-  // digits, letters and signs (A+1, Z−1, −1).
+  // digits, letters and signs (A+1, Z−1, −1). A kerned pair overlaps by up
+  // to a tenth of its size (the "11" of ²⁴₁₁Na in Arial).
   let group = aligned.slice(0, 1);
   while (true) {
     const left = group[0];
@@ -46,7 +47,7 @@ function leftScript(glyphs, base, above, x = base.origin[0]) {
         (/^(?:\d+|[a-zA-Z])$/.test(glyph.c) || isSign(glyph.c)) &&
         Math.abs(glyph.size - left.size) <= 0.2 * left.size &&
         Math.abs(glyph.origin[1] - left.origin[1]) < 0.25 * left.size &&
-        -0.3 <= left.bbox[0] - glyph.bbox[2] &&
+        -Math.max(0.3, 0.1 * left.size) <= left.bbox[0] - glyph.bbox[2] &&
         left.bbox[0] - glyph.bbox[2] <= 0.25 * left.size,
     );
     if (preceding.length !== 1) break;
