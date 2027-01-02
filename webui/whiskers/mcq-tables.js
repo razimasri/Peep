@@ -210,6 +210,21 @@ export function lettersBeside(table, markers) {
     }),
   };
 }
+// Rows without rules between them, every cell starting level with its letter and
+// clear of the line above: a line is its letter's down to the next one, though
+// the fourth line of a cell is nearer to that. Returns how far a line may stand
+// over its letter's level, or null where the cells are not set so.
+function rowsFromTop(anchors, columns, bodyTop, boxes) {
+  for (const [left, right] of columns.slice(1)) {
+    const own = boxes.map((box) => ({ x: centre(box)[0], y: centre(box)[1], height: box[3] - box[1] })).filter(({ x, y }) => y >= bodyTop && left <= x && x <= right).sort((a, b) => a.y - b.y);
+    for (const [, y] of anchors) {
+      const at = own.findIndex((line) => Math.abs(line.y - y) < 0.3 * line.height);
+      if (at < 0 || (at && own[at].y - own[at - 1].y < 1.6 * own[at].height)) return null;
+    }
+    if (Math.abs(own[0].y - anchors[0][1]) >= 0.3 * own[0].height) return null;
+  }
+  return 3;
+}
 export function choiceTable(table, markers, lines, raw = {}, drawings = []) {
   const box = table.bbox;
   if (
@@ -250,6 +265,8 @@ export function choiceTable(table, markers, lines, raw = {}, drawings = []) {
     markerIds = new Set(Object.values(markers).map(([number]) => number)),
     cells = new Map();
   const keyFor = (row, column) => row + ":" + column;
+  const topped = rowsFromTop(anchors, columns, bodyTop, Object.entries(lines)
+    .filter(([number, line]) => !markerIds.has(number) && within(box, line.bbox) && normalize(line)).map(([, line]) => line.bbox));
   for (const [number, line] of Object.entries(lines)) {
     if (markerIds.has(number) || !within(box, line.bbox)) continue;
     const [x, y] = centre(line.bbox);
@@ -258,7 +275,7 @@ export function choiceTable(table, markers, lines, raw = {}, drawings = []) {
       ([left, right]) => left <= x && x <= right,
     );
     if (column < 0) continue;
-    const row = [...anchors].sort(
+    const row = (topped && anchors.findLast(([, top]) => top <= y + topped)?.[0]) ?? [...anchors].sort(
         (a, b) => Math.abs(a[1] - y) - Math.abs(b[1] - y),
       )[0][0],
       key = keyFor(row, column);

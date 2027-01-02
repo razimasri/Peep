@@ -11,7 +11,7 @@ export const components = Object.freeze({
   classification: { version: 1, dependencies: ["metadata"] },
   glyphs: { version: 49, dependencies: [] },
   page_text: { version: 51, dependencies: ["glyphs"] },
-  mcq_layout: { version: 57, dependencies: ["page_text", "classification"] },
+  mcq_layout: { version: 58, dependencies: ["page_text", "classification"] },
   written_layout: { version: 112, dependencies: ["page_text", "classification"] },
   mcq_notation: { version: 57, dependencies: ["mcq_layout", "glyphs"] },
   written_notation: { version: 88, dependencies: ["written_layout", "glyphs"] },

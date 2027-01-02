@@ -13642,3 +13642,13 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   version numbers). 3 corpus papers and 23 others changed; every changed line was read
   against the page. One change that made "½Fx" worse (9702 m21 P12 Q20 A) was found
   and taken back before this check. Not seen in a browser.
+
+### The last line of a long cell goes to the next choice (mcq_layout 58)
+
+- **Symptom:** 0970 2018 specimen P2 Q28, 0971 s25 P21 Q30, 0654 w22 P21 Q7: in a table of choices the last
+  line of a cell stood in the row of the next letter.
+- **Cause:** `choiceTable` gave each line to the nearest letter. The letter stands on a cell's first line, so
+  a third or fourth line can be nearer to the letter below.
+- **Rule (`rowsFromTop`):** where every cell of every row starts level with its letter and clear of the line
+  above, a line belongs to the letter above it. Any other table is read by the nearest letter, as before.
+- **Checked:** 120 papers old against new: Q30 and Q7 changed, both as printed, nothing else did. Q28 as printed.
