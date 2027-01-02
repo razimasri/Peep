@@ -175,6 +175,8 @@ export function maintenancePool(width, onSaved) {
   return {
     clients, take, releaseIdle, join, readAhead, feed, settle, settleAll, compare, compared, takeNotes, saved: onSaved,
     isNoted: id => noted.has(id),
+    // For the log: how many of the documents being read ahead are read, of how many.
+    get read() { return `${[...ahead.values()].filter(slot => slot.done).length}/${ahead.size}`; },
     get notes() { return noted.size; },
     // Papers read ahead that differ, or could not be compared: each holds its worker until it is saved.
     // So does one whose reading ahead failed: its save reads it again and says why.

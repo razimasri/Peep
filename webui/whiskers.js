@@ -95,6 +95,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   // they all are; a save that got no further is not repeated.
   // checkedLast: the last turn went to the check, so this one reads.
   let checkedLast = false;
+  // For the log: when the last turn ended, and where this turn's time before its save went.
+  let turnEnded = 0, turnNote = {};
   let checking = false, unchecked = false, begun = false, unbegun = 0, uncounted = null, countedFrom;
   // How far the last plan found these to be (work.js planWork, library-worker.js plan).
   let judged = null, filled;
@@ -380,7 +382,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         pool.saved();
         updated({ key: 'update:' + candidate.document_id, name: candidate.name, note: SAME_NOTE });
       }
-      detail({ papers: kept.size, waiting: pool.differing.length, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed` });
+      detail({ papers: kept.size, waiting: pool.differing.length, ...turnNote, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed` });
     } catch (error) {
       if (unknownSave(error)) throw error;
       if (!(libraryBusy(error) || error.cause?.name === 'LibraryChanged')) throw error;
@@ -526,6 +528,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     running = true;
     let replan = false, completed = false, locked = false, updating;
     const started = performance.now();
+    turnNote = { idle: turnEnded ? Math.round(started - turnEnded) : 0 };
     phaseLabel = queuedRequests().length ? 'Waiting for the current document' : '';
     render();
     try {
@@ -579,16 +582,20 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
           const fed = candidates.filter(candidate => candidate.automatic && !candidate.approved && !skipped.has(candidate.document_id));
           // During imports too all workers but one read ahead: the updates' turns are few then, and each notes what it can.
           await pool.feed(bank, fed, Infinity);
+          turnNote.read = pool.read;
           // The first is waited for: unchanged, it is noted here with the others
           // ready, and only one that differs goes on to a save of its own.
           if (fed.length && !pool.notes) {
             phaseLabel = 'Reading ahead';
             render();
+            const waited = performance.now();
             await Promise.resolve(pool.settle(fed[0].document_id)).catch(() => {});
             await pool.settleAll(3000);
+            const comparing = performance.now();
             phaseLabel = 'Comparing with the stored readings';
             render();
             await pool.compare(bank);
+            Object.assign(turnNote, { wait: Math.round(comparing - waited), comparing: Math.round(performance.now() - comparing) });
           }
           // Papers that differ hold their workers until saved: with three waiting, this turn is theirs.
           const found = pool.differing.length >= 3 ? [] : pool.takeNotes();
@@ -674,7 +681,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
               if (next.length === limit) break;
             }
             slot = pool.take(bank, candidate, next);
-            detail({ worker: slot.warm ? "warm" : "cold", compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed`,
+            detail({ worker: slot.warm ? "warm" : "cold", ...turnNote, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed`,
               ...(pool.compared.error && { compareError: pool.compared.error }) });
             // Documents read meanwhile join this save, as long as nobody waits
             // for the library. Each frees its worker for the next in the plan.
@@ -789,6 +796,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     } finally {
       if (locked) blockedBy = 'Another program is using this library. Updates will continue shortly.';
       running = false;
+      turnEnded = performance.now();
       skippable = false;
       activeId = undefined;
       activeName = '';
