@@ -4,6 +4,9 @@ import { ExtractionClient } from "./extraction-client.js";
 import { updateKey, whileReading } from "./hosted-aside.js";
 import { prepareSchemeAhead } from "./library-storage.js";
 
+// Without them nothing is read ahead, and every update is read and saved alone.
+const readGlyphs = bank => bank.glyphAssignments().catch(error => { console.warn("Updates are not read ahead: " + error.message); return null; });
+
 export function maintenancePool(width, onSaved) {
   const clients = Array.from({ length: width }, () => new ExtractionClient(undefined, { keepAlive: true }));
   const ahead = new Map();
@@ -62,7 +65,7 @@ export function maintenancePool(width, onSaved) {
     let glyphs;
     for (const item of upcoming) {
       if (ahead.has(item.document_id)) continue;
-      glyphs ??= bank.glyphAssignments().catch(() => null);
+      glyphs ??= readGlyphs(bank);
       readAhead(bank, item, glyphs);
     }
     return current;
@@ -77,7 +80,7 @@ export function maintenancePool(width, onSaved) {
   }
 
   // Its worker is free once a joined document is prepared for the save.
-  function readAhead(bank, candidate, glyphs = bank.glyphAssignments().catch(() => null)) {
+  function readAhead(bank, candidate, glyphs = readGlyphs(bank)) {
     const slot = reserve(candidate);
     ahead.set(candidate.document_id, slot);
     slot.ready = whileReading(updateKey(candidate.sha256), candidate.name, () => prepare(bank, slot, glyphs))

@@ -11,7 +11,7 @@ import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQues
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
 import { beginListing, changedDocuments, changedWork, hasListing, indexQuestionBatch, listingMark, placesState, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly, workState } from "./library-listing.js";
-import { assess, opinionInput, recordFailure, recordOpinions, scan } from "./whiskers/maintenance.js";
+import { assess, glyphAssignments, opinionInput, recordFailure, recordOpinions, scan } from "./whiskers/maintenance.js";
 import { planWork } from "./whiskers/work.js";
 import { placesLeft } from "./document-places.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
