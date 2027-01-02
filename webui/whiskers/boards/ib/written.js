@@ -3,6 +3,7 @@
 // component in versions.js. The kernel calls these hooks before the shared
 // written layout, which then reads parts, marks, sections and answer space as
 // for Cambridge. Evidence: benchmark/ib-development.md.
+import { readingText } from "../../cover-text.js";
 
 // Question numbers ("1.") stand on the text block's left edge, 42.5 pt from the
 // page edge, where Cambridge prints them at 49.6 pt.
@@ -357,14 +358,21 @@ function footnoteMarker(line, lines, shift) {
     ...spans.slice(1).map((span) => clean(span.text))].join(" ");
 }
 
-const rewrite = (line, text) => ({
-  ...line,
-  text,
-  spans: line.spans.map((span, index) =>
-    index === line.spans.findIndex((item) => item.text.trim())
-      ? { ...span, text, decoded_text: undefined }
-      : span.text.trim() ? { ...span, text: "", decoded_text: undefined } : span),
-});
+// The end of a line's text as its glyphs were read ("párrafo ➌", where the
+// file's own code for the sign is private): the text given is cut from the
+// file's codes.
+const asRead = (line, text) => {
+  const [coded, read] = [line.text, readingText(line)].map((value) => Array.from(value.trim())), own = Array.from(text);
+  let same = 0;
+  if (coded.length === read.length) while (same < own.length && own.at(-1 - same) === coded.at(-1 - same)) same++;
+  return same ? [...own.slice(0, -same), ...read.slice(-same)].join("") : text;
+};
+const rewrite = (line, given) => {
+  const text = asRead(line, given), first = line.spans.findIndex((item) => item.text.trim());
+  return { ...line, text, spans: line.spans.map((span, index) =>
+    index === first ? { ...span, text, decoded_text: undefined }
+      : span.text.trim() ? { ...span, text: "", decoded_text: undefined } : span) };
+};
 
 const unitEnd = /\[(\d{1,2})\s*(?:marks?|points?|puntos?|Punkte)\]\s*$/;
 

@@ -13549,3 +13549,21 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   one block; 21 papers from the word index read again, none keeps it.
 - **Left:** 0625 w18 P13 Q2: the section letters A to D along a time axis. The dashed lines
   between them are taken for a table, so the drawing loses them and "B C D" becomes one label.
+
+### Ticks, arrows, circled numbers and gap dots without a code (glyphs 49, ib_written_layout 39)
+
+- **Symptom:** ticks and crosses in tables, arrows in word equations, the dots round a gap's number
+  ("……1……") and ➊ to ➑ were unread (U+FFFD, or a private code that prints blank).
+- **Cause:** PDF software redraws the glyphs of Wingdings and Arial, so the exact outline no longer
+  matches. The font still names them (checkbld, xmarkbld, elipsis, barb2right, onesansinv …), but
+  those names are not in the Adobe list.
+- **Rule:** the verified names are read (`windowsNames`); copies of the fonts without names are read
+  by 15 reviewed outlines. Only names compared with a printed page are listed.
+- **Also:** an IB question's first line, rewritten without the stop of its number, fell back on the
+  file's codes. It now keeps its signs as read.
+- **Checked:** all 29 shapes against print. 54 papers and schemes: unread signs 1387 to 444, no part or
+  mark changed. 63 IB papers, 24 of them maths, science and economics at random: no part or mark changed.
+- **Left:** ECONO May 2014 HL P2 4(a)(i) now reads "infal tion". `glyphOrder` (written-math.js) sorts a
+  line with a bracket by position, and the "l" of a ligature stands a hair after the next letter. It
+  passed over lines with a private code. The fault is older ("confil ct", "difef rence") and waits for
+  the maths session. So do Ω and other Greek letters without a code.

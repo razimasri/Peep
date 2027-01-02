@@ -554,12 +554,24 @@ const pieceNames = {
   bracketlefttp: "⎡", bracketleftex: "⎢", bracketleftbt: "⎣", bracketrighttp: "⎤", bracketrightex: "⎥", bracketrightbt: "⎦",
   bracelefttp: "⎧", braceleftmid: "⎨", braceleftbt: "⎩", bracerighttp: "⎫", bracerightmid: "⎬", bracerightbt: "⎭", braceex: "⎪",
 };
+// Microsoft's own glyph names in Wingdings and Arial. PDF software redraws the
+// outlines when it converts these fonts, so one tick has many fingerprints, but
+// the name stays. Each name below was compared with the printed sign for every
+// shape stored under it (29 shapes, 2 January 2027); add one only after that.
+// "elipsis" is Arial's spelling; it prints the dots around a numbered gap.
+const windowsNames = {
+  checkbld: "✓", xmark: "✗", xmarkbld: "✗", elipsis: "…",
+  a2right: "→", b2right: "→", c2right: "→", barb2right: "→", barb2left: "←", bright: "⇨",
+  onesansinv: "➊", twosansinv: "➋", threesansinv: "➌", foursansinv: "➍",
+  fivesansinv: "➎", sixsansinv: "➏", sevensansinv: "➐", eightsansinv: "➑",
+};
 export function glyphNameText(name, symbolic) {
   if (!name) return null;
   const base = name.split(".")[0];
   // Adobe's names of the pieces of a tall bracket (Symbol's, kept by the
   // older maths fonts and by Word's subsets, whose codes are private use).
   if (Object.hasOwn(pieceNames, base)) return pieceNames[base];
+  if (Object.hasOwn(windowsNames, base)) return windowsNames[base];
   let match = /^uni([0-9A-F]{4})$/.exec(base) ?? /^u([0-9A-F]{4,6})$/.exec(base);
   const code = match
     ? Number.parseInt(match[1], 16)

@@ -51,11 +51,47 @@ export const SCOPES = Object.freeze({
     46: { affects: "all", why: "Weight per glyph in merged fonts; older runs do not store their fonts." },
     47: { affects: "all", why: "Slant and weight per glyph from more fonts; older runs do not store their fonts." },
     48: failedOnly("A drawing with tens of thousands of points"),
+    49: { affects: [{ glyph: [
+        "outline:99ab0566eb7eb627d73f653b495e35eb7836e39a656c066d52fc4e7001e405ec", // a2right
+        "outline:c4ff6d789634d5966b9d7359c90d29ac0b1f411500314e5a463e5692271d13f2", // b2right
+        "outline:41b0a0d375e1200cd203b9b640b3c81a69831780cc13e8b6202599367905a593", // barb2left
+        "outline:028fb1c75c328eb581fe838753c88d841134851881a7e6589bdfd15c6b1b3945", // barb2left
+        "outline:568f699a7c652c84df4337299bc5dd18c0c7ae33cf9a440413d5b5ee82d1d5e5", // barb2right
+        "outline:7ef58e2f816e134c0a52c969d1cadc879be770a53ee35a4b218f63467e67a1d5", // bright
+        "outline:36ffb05421cf8fd6d4c78a21139e24d0b1f2d7859754d334f3439ebe5385ad2d", // bright
+        "outline:d389004738f4a468a6ba0e1f4afe58dee5c5e3df63a37edfc055e86474ab4395", // c2right
+        "outline:9eff86b6419acb158918893ce396685db9e57fb531de3bbb7459ae0811377842", // checkbld
+        "outline:44d35ddf582de9ea0e105c011ebed5feda3b603db7c4fdf6f8b16f0d922914f0", // checkbld
+        "outline:310602fb1868e5ce9024e542dd5623c797205496bb995ba2e07d064fcbf47f04", // checkbld
+        "outline:6b6efe897c64d2fb53c3d5995bbe87d2bd8d561f1e457e5ceff91c1661a1cc7d", // checkbld
+        "outline:070cb44612372763c35b602aed6e988b4cbd5947e0ecca7586776b23905fa02c", // checkbld
+        "outline:d02963b51f975ff4a00a380f013dcc56bf1f0a122ca486a7fa23ca727cc4cf3e", // eightsansinv
+        "outline:8c11a89411e292898dd00a87422212e629ceceec80b1a25749a92cd655784797", // elipsis
+        "outline:5b675dcdcdfcc87369bb65623e9b7b24acf4feb94892d7024ce06844f9616b27", // elipsis
+        "outline:502cb9ca27a3531060c9553fd4a8ab3c76b441858c8998b65d462cb9f9fc7a3a", // elipsis
+        "outline:56ad722c99d9faaaf0cbdad1488cdbdc15b01f985c3d43f8038a72002b9c1786", // fivesansinv
+        "outline:57398dcce295f6acedba2ac7ef3f7c6f6b1bb92337efec7fe6579bdcb3ec9279", // foursansinv
+        "outline:c23d1a7e851da5f85970a46b8dd9190b9caeef1e2c6098a43308a0673c0338d9", // onesansinv
+        "outline:4bfcb4d72af17634c2ada182faed4e3a97110beab06f6911abf28a8e0db5d0a4", // sevensansinv
+        "outline:c185e73895beb2f76e118557dcb90934615af2e7982357ac56c1921f2a292a5e", // sixsansinv
+        "outline:9a6f46688891fc2fef8874978a3d7c5230b5b4c75d8e2d45cc0669c240b0eb9e", // threesansinv
+        "outline:0f03d258b2743fbf1f612d9d7626198470b4bf5c0be17e5f0b2e2da69a995352", // twosansinv
+        "outline:f0096b4943d54ea37959e6169e66fc9d2c24c0284d814e838e80185a86dbddcf", // xmark
+        "outline:2fdfff6ed78fb4a2e7697ad2c703c1ba26bfa15e69fc841509860bc5ffc69235", // xmark
+        "outline:b067c7a9a9ece27f10aebcc877e1fb0d4339f6d038c8074cc5212901d9259eff", // xmark
+        "outline:7e5e03a0613a0af6e9c5a61834f9591347c117ee28d71ac3aa70d8782be0e4c7", // xmarkbld
+        "outline:721403c9034210595df70b4aec97233371293068facd0fb3fb5dfd5a2885aa03", // xmarkbld
+      ] }],
+      why: "Signs named in the font (ticks, crosses, arrows, circled numbers, dots) are read by that name. A run stores every shape it could not read; these are all the shapes stored under those names." },
   },
   page_text: {
     48: { affects: "all", why: "Corrected characters reach drawn text, tables and formulas; follows glyphs 44." },
     49: { affects: "all", why: "Bold and regular ranges inside one span; follows glyphs 46." },
     50: { affects: "all", why: "Weight and slant kept apart in one span; follows glyphs 47." },
+  },
+  ib_written_layout: {
+    39: { affects: [{ role: question, route: ["ib/written"] }],
+      why: "A line rewritten for the shared layout (a number without its stop) keeps its signs as read from their glyphs; which papers open a question with one is not stored." },
   },
   written_layout: {
     104: { affects: [{ role: question, route: ["cambridge/written", "ib/written"] }],

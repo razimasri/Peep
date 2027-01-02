@@ -263,6 +263,28 @@ export default Object.freeze({
   // Cambridge 0654_y17_qp_2 Q31 (page 13).
   "5440d06449b44ec7896dabd3b387835592757e634a6a3d9fb42ea5c3df10e89b": "\u2713",
   "57da1183fffa4192fb4575a5816774cd9f4f680a589a8fdde83da93013096f46": "\u2717",
+  // Arial's dots around a numbered gap ("The solution is the ……1……"). Many
+  // subsets keep no glyph names; those that do call it "elipsis"
+  // (glyph-identity.js windowsNames). Rendered and compared by Claude on
+  // 2027-01-02; adding them was approved by the owner that day.
+  "8c11a89411e292898dd00a87422212e629ceceec80b1a25749a92cd655784797": "\u2026", // … Arial, ArialMT: 0408_s18_qp_22 PDF p4
+  "502cb9ca27a3531060c9553fd4a8ab3c76b441858c8998b65d462cb9f9fc7a3a": "\u2026", // … Arial-BoldMT: 0490_w20_qp_12 PDF p3
+  "5b675dcdcdfcc87369bb65623e9b7b24acf4feb94892d7024ce06844f9616b27": "\u2026", // … Arial-ItalicMT: 9093_s21_qp_11 PDF p2
+  // Wingdings' own arrows and circled numbers, for subsets that leave out the
+  // names windowsNames reads (an arrow in 0626_y17_qp_5 PDF p7). Compared and
+  // approved with the dots above.
+  "028fb1c75c328eb581fe838753c88d841134851881a7e6589bdfd15c6b1b3945": "\u2190", // ← Wingdings-Regular barb2left
+  "568f699a7c652c84df4337299bc5dd18c0c7ae33cf9a440413d5b5ee82d1d5e5": "\u2192", // → Wingdings-Regular barb2right
+  "c4ff6d789634d5966b9d7359c90d29ac0b1f411500314e5a463e5692271d13f2": "\u2192", // → Wingdings3 b2right
+  "36ffb05421cf8fd6d4c78a21139e24d0b1f2d7859754d334f3439ebe5385ad2d": "\u21e8", // ⇨ Wingdings-Regular bright
+  "c23d1a7e851da5f85970a46b8dd9190b9caeef1e2c6098a43308a0673c0338d9": "\u278a", // ➊ Wingdings-Regular onesansinv
+  "0f03d258b2743fbf1f612d9d7626198470b4bf5c0be17e5f0b2e2da69a995352": "\u278b", // ➋ Wingdings-Regular twosansinv
+  "9a6f46688891fc2fef8874978a3d7c5230b5b4c75d8e2d45cc0669c240b0eb9e": "\u278c", // ➌ Wingdings-Regular threesansinv
+  "57398dcce295f6acedba2ac7ef3f7c6f6b1bb92337efec7fe6579bdcb3ec9279": "\u278d", // ➍ Wingdings-Regular foursansinv
+  "56ad722c99d9faaaf0cbdad1488cdbdc15b01f985c3d43f8038a72002b9c1786": "\u278e", // ➎ Wingdings-Regular fivesansinv
+  "c185e73895beb2f76e118557dcb90934615af2e7982357ac56c1921f2a292a5e": "\u278f", // ➏ Wingdings-Regular sixsansinv
+  "4bfcb4d72af17634c2ada182faed4e3a97110beab06f6911abf28a8e0db5d0a4": "\u2790", // ➐ Wingdings-Regular sevensansinv
+  "d02963b51f975ff4a00a380f013dcc56bf1f0a122ca486a7fa23ca727cc4cf3e": "\u2791", // ➑ Wingdings-Regular eightsansinv
   // Arabic CFF glyphs without ToUnicode or names (CID font "AllAndNone2"):
   // lam-alef ligatures, alef with hamza and positional letter forms. Drawn from
   // their outlines, checked against the words they occur in, and confirmed by
