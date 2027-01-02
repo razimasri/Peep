@@ -116,6 +116,8 @@ export const SCOPES = Object.freeze({
       { role: question, route: ["cambridge/written"], syllabus: ["9702"], component: ["5"], year: [2015, 2015] },
       { role: question, route: ["cambridge/written"], syllabus: ["9707"], year: [2015, 2015] }],
       why: "The notice \"To avoid the issue of disclosure\" is left out. The whole library's word index holds it in the last question of 27 written papers, all of these." },
+    113: { affects: [{ role: question, route: ["cambridge/written", "ib/written"] }],
+      why: "A bold number at the text's edge opens its question where the imprint stands further in (9231 June 2021, even pages): WrittenLayout alone. Where the imprint stands is not stored." },
   },
   mcq_layout: {
     52: { affects: "all", why: "Raised figures above a question and formulas opening with a choice letter: which papers print them is not stored. Only multiple choice has this component." },

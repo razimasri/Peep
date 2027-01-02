@@ -953,7 +953,10 @@ export class WrittenLayout {
         // nothing stands left of it (0420 November 2009 Q9, 18 pt).
         const opensPage = () => bold(line) && body.every(([, other]) => other === line || !normalize(other) ||
           (other.bbox[0] >= line.bbox[0] - 2 && other.bbox[1] >= line.bbox[1] - 4));
-        return offset < -9.6 ? joined(line) && next(line)
+        // Further out: a number with its text on one line (8281 essays, 17 pt),
+        // or a bold one with its text on its row or opening the page, where the
+        // imprint stands in from the numbers (9231 June 2021: 70 pt on even pages).
+        return offset < -9.6 ? ((joined(line) || bold(line)) && next(line)) || (normalize(line) === String(this.lastQuestion + 1) && opensPage())
           : 5 <= offset && offset <= 14 ? (joined(line) || bold(line)) && next(line)
           : 14 < offset && offset <= 24 && next(line) && opensPage();
       });

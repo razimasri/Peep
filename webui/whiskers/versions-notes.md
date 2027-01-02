@@ -1232,6 +1232,10 @@ The comments below were moved verbatim from [the component registry](versions.js
   // reading only): "問1", "Bölüm 1", "ИЛИ 1 (b)", "Question 1 Words", numbers in a
   // margin of their own, speaking cards A to J, and a copy that starts at its
   // second question. Each opens only as the next number expected.
+  // written_layout 113: where the imprint stands further in than the question
+  // numbers (9231 June 2021: 70 pt on even pages, the numbers at 49.6 pt), a bold
+  // number opens its question when its text begins on its row, or when it opens
+  // the page with nothing left of it or above it (a graph beside it).
 ```
 
 ## `mcq_notation`

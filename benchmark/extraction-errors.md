@@ -13652,3 +13652,26 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **Rule (`rowsFromTop`):** where every cell of every row starts level with its letter and clear of the line
   above, a line belongs to the letter above it. Any other table is read by the nearest letter, as before.
 - **Checked:** 120 papers old against new: Q30 and Q7 changed, both as printed, nothing else did. Q28 as printed.
+
+### Question numbers left of an imprint set in (written_layout 113)
+
+- **Date:** 2027-01-02. From section 2 of the maths handover
+  (`/home/node/peep-maths-handover/HANDOVER.md`): 9231 June 2021 P21 and P22 ("3 y"
+  hides question 3 and those after it). Compared with the page by Claude.
+- **Cause:** the "© UCLES" imprint sets the page's text edge (written-layout.js
+  `page`). On the even pages of these papers it stands at 70 pt, while the numbers
+  stay at 49.6 pt, so the edge moved 20.4 pt in and the numbers fell outside the
+  number column. The fallback for text left of the imprint took only a number joined
+  to its text on one line (8281 essays). Question 1's number stands apart from its
+  "(a)"; question 3's stands beside a graph, with the axis label "y" on its row; and
+  question 7's has the ink of a formula over it. Questions open only in order, so
+  every one after question 2 was lost.
+- **Mend:** left of the imprint, as already for a page set 5 to 14 pt in, a bold
+  number opens its question when its text begins on its row. It also opens it when
+  it opens the page with nothing left of it or above it, the test already used for
+  pages set 14 to 24 pt in. It must still be the next number expected.
+- **Check:** on main 597b1fe before and after: the 73 readable corpus papers
+  (confirmed lines 627 of 627 on both) and 125 papers the rule might reach (9231
+  2020 to 2023, 8281 essays 2013 to 2019, 8685 2020, 9274 2011, 0420 2009). Only
+  9231 s21 P21 and P22 changed: 8 questions where there were 2, with their number lines
+  now the questions' numbers and no text lost. Not seen in a browser.
