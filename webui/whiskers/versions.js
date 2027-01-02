@@ -9,7 +9,7 @@ export const components = Object.freeze({
   report_layout: { version: 3, dependencies: [] },
   ib_report_layout: { version: 1, dependencies: [] },
   classification: { version: 1, dependencies: ["metadata"] },
-  glyphs: { version: 49, dependencies: [] },
+  glyphs: { version: 50, dependencies: [] },
   page_text: { version: 51, dependencies: ["glyphs"] },
   mcq_layout: { version: 58, dependencies: ["page_text", "classification"] },
   written_layout: { version: 113, dependencies: ["page_text", "classification"] },

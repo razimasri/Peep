@@ -83,6 +83,8 @@ export const SCOPES = Object.freeze({
         "outline:721403c9034210595df70b4aec97233371293068facd0fb3fb5dfd5a2885aa03", // xmarkbld
       ] }],
       why: "Signs named in the font (ticks, crosses, arrows, circled numbers, dots) are read by that name. A run stores every shape it could not read; these are all the shapes stored under those names." },
+    50: { affects: [{ role: question, diagnostic: ["Likely barcode components"] }],
+      why: "A barcode's shapes are listed once each and at most 32 of them, not every page's; only a run that lists a barcode stores it otherwise, and no reading changes. Mark schemes print none (0 of 181 looked at); one that did keeps its longer list until it is next read." },
   },
   page_text: {
     48: { affects: "all", why: "Corrected characters reach drawn text, tables and formulas; follows glyphs 44." },

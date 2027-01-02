@@ -101,12 +101,26 @@ export function placeGlyphReviews(entries, layouts) {
   }
 }
 
+const BARCODE_SHAPES = 32;
 export function glyphReviewDiagnostics(glyphs) {
   const diagnostics = [], content = [], barcodes = [];
   for (const issue of glyphs?.unresolved ?? [])
     (issue.usage === "barcode" ? barcodes : content).push(issue);
   if (content.length) diagnostics.push({ reason: "Undecoded symbol glyphs", glyphs: content });
-  if (barcodes.length) diagnostics.push({ reason: "Likely barcode components", glyphs: barcodes });
+  if (barcodes.length) {
+    // A barcode is a machine mark that nothing reads, and every page prints dozens
+    // of its shapes. Of each different shape the first occurrence is kept, with how
+    // often the document prints it, and of those the first BARCODE_SHAPES; the
+    // totals say what is left out.
+    const shapes = new Map();
+    for (const issue of barcodes) {
+      const id = issue.key ?? issue.fingerprint ?? `${issue.font}:${issue.gid}`, kept = shapes.get(id);
+      if (kept) kept.count = (kept.count ?? 1) + (issue.count ?? 1);
+      else shapes.set(id, { ...issue });
+    }
+    diagnostics.push({ reason: "Likely barcode components", occurrences: barcodes.reduce((sum, issue) => sum + (issue.count ?? 1), 0),
+      shapes: shapes.size, glyphs: [...shapes.values()].slice(0, BARCODE_SHAPES) });
+  }
   if (glyphs?.conflicts?.length) diagnostics.push({ reason: "Conflicting glyph readings", conflicts: glyphs.conflicts });
   return diagnostics;
 }

@@ -20,15 +20,18 @@ export function glyphAssigner(diagnostics, { assignments = {}, show, assign = nu
     groups.get(id).push(glyph);
   }
   const details = element("details", "", "dev-only glyph-assigner");
+  // A run keeps one occurrence of each of the first shapes (glyph-review.js); `shapes` is how many there are.
+  const shapes = diagnostics.find((entry) => entry.reason === "Likely barcode components")?.shapes ?? barcodes.size;
+  const kept = shapes > barcodes.size ? `${barcodes.size} of ${shapes}` : barcodes.size;
   details.append(element("summary", `Unidentified symbols (${content.size})` +
-    (barcodes.size ? ` · Likely barcodes (${barcodes.size})` : "")));
+    (barcodes.size ? ` · Likely barcodes (${kept})` : "")));
   if (content.size) {
     details.append(element("p", "□ marks the unidentified symbol. Check the original before saving a reading. " +
       "It applies to the same glyph in every paper.", "debug-hint"), rows(content));
   }
   if (barcodes.size) {
     const marks = element("details");
-    marks.append(element("summary", `Likely barcodes (${barcodes.size}) · read only`));
+    marks.append(element("summary", `Likely barcodes (${kept}) · read only`));
     marks.addEventListener("toggle", () => {
       if (marks.open && !marks.querySelector("ul")) marks.append(rows(barcodes));
     });

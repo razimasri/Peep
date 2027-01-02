@@ -83,6 +83,10 @@ Every run stores, in `extraction_run`:
   assignment. Prior runs do not acquire keys retroactively.
   From glyphs 45 the diagnostic "Likely barcode components" keeps machine
   marks separate from "Undecoded symbol glyphs". Both retain source positions.
+  From glyphs 50 a barcode's shapes are kept once each, the first occurrence with
+  its `count` over the document, and at most 32 of them; `occurrences` and
+  `shapes` give the totals. Earlier runs list every page's shapes (about 300 KB
+  for a paper with a barcode on each page).
   Usage and nearby text are review evidence, never assignment keys.
 - `importer_name` `whiskers-js-<pipeline>` and `state`
   (`succeeded`, `needs_review`, `failed`).
