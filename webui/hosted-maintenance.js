@@ -126,6 +126,8 @@ export function maintenancePool(width, onSaved) {
   // The notes ready for a save; they leave the pool.
   function takeNotes() {
     const found = [...noted.values()];
+    // Out of the plan too: a further round in the same turn must not read them again.
+    for (const id of noted.keys()) planned.delete(id);
     noted.clear();
     return found;
   }

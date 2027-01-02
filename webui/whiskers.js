@@ -526,7 +526,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   async function tick() {
     if (running || !bank?.dbHandle || held()) return;
     running = true;
-    let replan = false, completed = false, locked = false, updating;
+    let replan = false, completed = false, locked = false, noted = false, updating;
     const started = performance.now();
     turnNote = { idle: turnEnded ? Math.round(started - turnEnded) : 0 };
     phaseLabel = queuedRequests().length ? 'Waiting for the current document' : '';
@@ -598,10 +598,29 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
             Object.assign(turnNote, { wait: Math.round(comparing - waited), comparing: Math.round(performance.now() - comparing) });
           }
           // Papers that differ hold their workers until saved: with three waiting, this turn is theirs.
-          const found = pool.differing.length >= 3 ? [] : pool.takeNotes();
+          let found = pool.differing.length >= 3 ? [] : pool.takeNotes();
           if (found.length) {
-            if (await saveSame(found, planMs, planning - started)) replan = true;
+            if (await saveSame(found, planMs, planning - started)) replan = noted = true;
             else locked = true;
+            // The readers went on during that save: what they read is compared and noted
+            // in this turn too, round after round, so none waits a whole turn to be asked.
+            // Not while an import or a person waits, and not past half a minute.
+            const until = performance.now() + 30000;
+            for (let round = 2; !locked && pool.queue.length && !held() && !interruption && !queuedRequests().length && !busy(false) && performance.now() < until; round++) {
+              turnNote = { round, read: pool.read };
+              const waited = performance.now();
+              phaseLabel = 'Reading ahead';
+              render();
+              await pool.settleAll(3000);
+              const comparing = performance.now();
+              phaseLabel = 'Comparing with the stored readings';
+              render();
+              await pool.compare(bank);
+              Object.assign(turnNote, { wait: Math.round(comparing - waited), comparing: Math.round(performance.now() - comparing) });
+              found = pool.differing.length >= 3 ? [] : pool.takeNotes();
+              if (!found.length) break;
+              if (!await saveSame(found, 0, 0)) locked = true;
+            }
             return;
           }
         }
@@ -809,7 +828,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       else {
         // A completed Hosted update can advance immediately. Keep the normal
         // backoff for contention, failures, idle checks and competing intake.
-        const advance = pool && completed && pending && !busy(false);
+        const advance = pool && (completed || noted) && pending && !busy(false);
         schedule(locked ? busyDelay : advance || (replan && queuedRequests().length) ? 0 : replan || pending ? 1500 : 15000);
         void readMaths();
       }
