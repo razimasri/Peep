@@ -230,7 +230,10 @@ export function installImport({ bank: getBank, existing, refresh, reload, openAc
   const width = budget ? Math.max(1, budget - checkAhead)
     : Math.max(1, Math.min(4, Math.floor(cores / 2), Math.floor(memory / 2)));
   const extractors = Array.from({ length: width }, () => new ExtractionClient(undefined, { keepAlive: true }));
-  const maintenance = globalThis.PEEP_WORKER ? maintenancePool(width, () => recordSave("updates")) : null;
+  // Hosted's readers for updates may be as many as the whole budget: the permits
+  // (extraction-client.js) keep all that runs at once within it, so what checking
+  // imports does not use, updates do.
+  const maintenance = globalThis.PEEP_WORKER ? maintenancePool(budget ?? width, () => recordSave("updates")) : null;
   const preparing = new Set();
   const checkClients = Array.from({ length: budget || width }, () => new ExtractionClient(() => {
     if (isChecking() && !completed) reportCheck(checkMessage());
