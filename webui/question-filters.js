@@ -68,6 +68,8 @@ export const FILTERS = [
     option: (key) => key ? languageName(key) : "English or original" },
   { id: "script", name: "Right-to-left script", group: "Paper",
     ...flag(FLAGS.rightToLeft, "Paper with right-to-left script", "Paper without right-to-left script") },
+  { id: "withheld", name: "Removed for copyright", group: "Question",
+    ...flag(FLAGS.withheld, "Content removed for copyright", "Nothing removed for copyright") },
   { id: "type", name: "Type", group: "Question", kind: "set", order: ["choice", "written"],
     keys: (question) => [question.flags & FLAGS.choices ? "choice" : "written"],
     option: (key) => key === "choice" ? "Multiple choice" : "Written" },

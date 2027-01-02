@@ -553,7 +553,7 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   async function offersFor(set, paper, items) {
     const have = duplicateIndex(items.map(item => item.question ?? { key: item.key }));
     const candidates = explorer.listed().filter(question => question.plan && !question.plan.used.length &&
-      question.revision != null && (inScope(question.plan.taught, set.scope) || question.plan.partly) && !have.has(question));
+      question.revision != null && !(question.flags & FLAGS.withheld) && (inScope(question.plan.taught, set.scope) || question.plan.partly) && !have.has(question));
     if (!await readFacts([...candidates, ...items.flatMap(({ question }) => question ?? [])]).catch(() => true) || examStore.schemes.open?.paper !== paper.id) return null;
     return take => candidates.filter(question => usable(take, question, question.plan.outside)).flatMap(question => {
       // Where only parts fit, those parts stand for the question.

@@ -11,7 +11,11 @@ const idList = ids => [...ids].filter(Number.isSafeInteger).join(",") || "NULL";
 
 // Stored facts about a question's shown revision, as bits of question.flags,
 // for the list filters (question-filters.js).
-export const FLAGS = { figure: 1, chart: 2, maths: 4, chemistry: 8, choices: 16, llm: 32, rightToLeft: 64 };
+export const FLAGS = { figure: 1, chart: 2, maths: 4, chemistry: 8, choices: 16, llm: 32, rightToLeft: 64, withheld: 128 };
+// A printed notice that the board removed content for copyright ("Removed for
+// copyright reasons", "Content removed due to copyright restrictions"): the
+// stimulus is gone from the paper itself, so the question cannot be set.
+const WITHHELD = /\b(?:removed?|awaiting)\W+(?:due\W+to\W+|for\W+)?copyright/i;
 // Drawn content read on first use (readContentFacts), as bits per revision.
 export const CONTENT = { table: 1, response: 2 };
 
@@ -543,7 +547,7 @@ function readQuestionText(database, tables, shown, scoped, textOnly = false) {
     ) GROUP BY revision_id
   `, [shown])) {
     textByRevision.set(revision, { text, flags: (hasFigure ? FLAGS.figure : 0) | (maths ? FLAGS.maths : 0) |
-      (chemistry ? FLAGS.chemistry : 0) | (hasChart ? FLAGS.chart : 0) });
+      (chemistry ? FLAGS.chemistry : 0) | (hasChart ? FLAGS.chart : 0) | (WITHHELD.test(text ?? "") ? FLAGS.withheld : 0) });
   }
   return textByRevision;
 }
