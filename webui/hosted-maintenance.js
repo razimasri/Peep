@@ -87,6 +87,8 @@ export function maintenancePool(width, onSaved) {
   }
   // Until a document being read ahead is read.
   const settle = id => ahead.get(id)?.ready;
+  // Until all being read ahead are read, or the time is up: one turn then notes them together.
+  const settleAll = ms => Promise.race([Promise.allSettled([...ahead.values()].map(slot => slot.ready)), new Promise(resolve => setTimeout(resolve, ms))]);
   // Whether each paper read ahead gives the stored output, asked of all at once
   // while nothing is being saved: a save under a comparison would end it. Not for
   // what a person approved or what was held before: those get their own look.
@@ -165,12 +167,12 @@ export function maintenancePool(width, onSaved) {
   }
 
   return {
-    clients, take, releaseIdle, join, readAhead, feed, settle, compare, compared, takeNotes, saved: onSaved,
+    clients, take, releaseIdle, join, readAhead, feed, settle, settleAll, compare, compared, takeNotes, saved: onSaved,
     isNoted: id => noted.has(id),
     get notes() { return noted.size; },
     // Don't keep a whole library-update window resident during a long import.
     yieldToIntake() {
-      if (ahead.size > 6) releaseIdle();
+      if (ahead.size >= clients.length) releaseIdle();
     },
     finish(completed) {
       if (completed) onSaved();

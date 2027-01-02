@@ -577,14 +577,15 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         // workers go on with the plan meanwhile.
         if (pool && !jobs.length && !reverted && !candidates.some(awaitsApproved)) {
           const fed = candidates.filter(candidate => candidate.automatic && !candidate.approved && !skipped.has(candidate.document_id));
-          // During imports six are still read ahead, so that each of the updates' turns notes more than one paper.
-          await pool.feed(bank, fed, busy(false) ? 6 : Infinity);
+          // During imports too all workers but one read ahead: the updates' turns are few then, and each notes what it can.
+          await pool.feed(bank, fed, Infinity);
           // The first is waited for: unchanged, it is noted here with the others
           // ready, and only one that differs goes on to a save of its own.
           if (fed.length && !pool.notes) {
             phaseLabel = 'Reading ahead';
             render();
             await Promise.resolve(pool.settle(fed[0].document_id)).catch(() => {});
+            await pool.settleAll(3000);
             phaseLabel = 'Comparing with the stored readings';
             render();
             await pool.compare(bank);
