@@ -532,7 +532,14 @@ function trackTrees(db) {
 // checked: a longer slice that Hosted's server has compared (checkedStart).
 // facts, list: the next pieces of each, which it has made (prepareFacts, prepareList).
 // seconds: how long what waits to be read again may be judged further (whiskers/work.js).
-export function trackListing(db, { repair = false, checked, facts, list, seconds = repair ? 0.2 : 0 } = {}) {
+// step(name, ms): told how long each part took, for the log of a save.
+export function trackListing(db, { repair = false, checked, facts, list, seconds = repair ? 0.2 : 0, step } = {}) {
+  let lapFrom = performance.now();
+  const lap = name => {
+    const now = performance.now();
+    if (step && name) step(name, now - lapFrom);
+    lapFrom = now;
+  };
   const tracked = current(db);
   // A following paper can start from an earlier paper's private pages.
   // Native publication gives both the SAME final counter. Retire the earlier
@@ -557,11 +564,14 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
     if (error.name === "LibraryChanged") throw error;
     console.warn("Peep search index not tracked: " + error.message);
   }
+  lap("list before");
   const finish = (scope, noted) => {
     if (!tracked) return;
+    lap();
     try {
       db.run("BEGIN IMMEDIATE");
       const delta = scope && readBank(db, scope);
+      lap("list read");
       const changed = delta && { ...delta.scope };
       let pieces = tracked.save == null ? undefined : tracked.list;
       if (pieces) {
@@ -583,7 +593,9 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
         db.run("INSERT INTO library_listing (part, value) VALUES ('delta', ?)", [serialise(delta)]);
         changed.delta = rows(db, "SELECT last_insert_rowid()")[0][0];
       }
+      lap("list pieces");
       const total = count?.();
+      lap("list count");
       let search;
       // An ambiguous replacement may also have silently removed an indexed
       // ID. Never carry the search stamp forward if count tracking failed.
@@ -601,6 +613,7 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
         db.run("RELEASE search_update");
       }
       if (repair && !(search && start) && total != null && !search?.complete) search = repairSearch(db, search);
+      lap("list search");
       let held;
       if (factsAfter) {
         db.run("SAVEPOINT facts_update");
@@ -613,6 +626,7 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
         }
         db.run("RELEASE facts_update");
       }
+      lap("list facts");
       let work, places;
       const standings = new Map();
       db.run("SAVEPOINT work_update");
@@ -624,6 +638,7 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
         console.warn("Peep updates are looked for again from the start: " + error.message);
       }
       db.run("RELEASE work_update");
+      lap("list work");
       db.run("SAVEPOINT places_update");
       try {
         places = updatePlaces(db, tracked.places, { documents: delta?.scope.documents, papers: delta?.scope.papers, sources: delta?.documents, standings, pieces, seconds,
@@ -634,6 +649,7 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
         console.warn("Peep coverage is counted again from the start: " + error.message);
       }
       db.run("RELEASE places_update");
+      lap("list places");
       const { trees, papers: counted } = treesAfter(delta?.scope.papers ?? []);
       let shown;
       db.run("SAVEPOINT trees_update");
@@ -647,6 +663,7 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
       db.run("RELEASE trees_update");
       stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save, work, places, shown }, { ...changed, ...noted, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
       db.run("COMMIT");
+      lap("list trees and stamp");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }
       console.warn("Peep library list not updated: " + error.message);

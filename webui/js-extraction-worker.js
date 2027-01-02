@@ -163,7 +163,8 @@ self.onmessage = ({ data: request }) => {
           // Saves keep the library's stored list current (library-listing.js).
           const { trackListing } = await import("./library-listing.js");
           let ready = {};
-          adapters.listing = (db) => trackListing(db, { ...ready, repair: !request.reviewed && !(request.overlay && request.library.peepRemote) });
+          adapters.listing = (db) => trackListing(db, { ...ready, repair: !request.reviewed && !(request.overlay && request.library.peepRemote),
+            step: (name, ms) => adapters.onStep?.(name, ms) });
           const { preExtractAppend, preparePrivateAppend, preparePrivateRevision, preparePrivateRevisionActivation } = await import("./whiskers/private-append.js");
           if (type === "pre_extract_append" || type === "pre_extract_revision") {
             const revision = type === "pre_extract_revision";
@@ -178,17 +179,30 @@ self.onmessage = ({ data: request }) => {
             const prepare = type === "prepare_private_revision_activation" ? activate :
               type === "prepare_private_revision" ? preparePrivateRevision : pendingAppend ?? preparePrivateAppend;
             pendingAppend = pendingRevision = undefined;
+            // For the log, by step: its time, and _KiB, what was read of the library
+            // since the step before it. The parts of the library list (list_…) are
+            // within library_list's time. ready: asking the server what it has made
+            // ready; prepare: the whole preparation, so that what the log's candidate
+            // stage has beyond ready and prepare went to handing the paper over.
             const steps = {};
+            let readAt = fileReads.bytes;
+            const add = (key, value) => { steps[key] = (steps[key] ?? 0) + value; };
             if (request.timing) adapters.onStep = (name, ms) => {
-              steps[name.replaceAll(" ", "_")] = ms;
+              const key = name.replaceAll(" ", "_"), read = fileReads.bytes - readAt;
+              add(key, ms);
+              if (read >= 1024) add(key + "_KiB", Math.round(read / 1024));
+              readAt = fileReads.bytes;
               if (name === "pre-extracted" || name === "extraction") steps.mode = name === "pre-extracted" ? "reused" : "inline";
             };
             // Earlier papers of the same save, prepared but not yet saved.
             const library = fileSource(request.library), before = { ...fileReads };
+            const began = performance.now();
             if (request.overlay) library.overlay = request.overlay;
             else if (!request.reviewed) ready = await readyParts(request.library.peepRemote);
+            const preparing = performance.now();
             result = await prepare(library, new Uint8Array(request.data),
               request.filename, adapters, request.options, request.reviewed);
+            if (request.timing) { add("ready", preparing - began); add("prepare", performance.now() - preparing); }
             const used = { reads: fileReads.reads - before.reads, bytes: fileReads.bytes - before.bytes };
             const over = libraryBudget(type, used);
             if (over) postMessage({ over });
