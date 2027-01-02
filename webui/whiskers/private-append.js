@@ -2,7 +2,7 @@
 // No filesystem handles or caller-supplied record sets enter this boundary.
 import { assess, glyphAssignments, mix } from "./maintenance.js";
 import { questionChange, recordQuestionChange, sameChange } from "./change-metrics.js";
-import { outputFingerprint } from "./fingerprint.js";
+import { outputFingerprint } from "./same-output.js";
 import { fingerprintOf, hasSame, keepFingerprint, noteSame, sameNote } from "./reading-same.js";
 import { rows, insert, nameSyllabus, repairBarcodeNames } from "./records.js";
 import { checkBasename, digest, isSourcePath } from "./catalogue.js";

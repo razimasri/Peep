@@ -195,7 +195,7 @@ version bump alone still rewrites no stored provenance, and a paper is only
 saved in full when its reading differs.
 
 - **Question papers** are told apart by a fingerprint of the whole output as E7
-  defines it (`fingerprint.js`: the snapshot without times, versions and facts),
+  defines it (`same-output.js`: the snapshot without times, versions and facts),
   kept with every run saved from now on. A run saved before has none: once, the
   new reading is stored beside it in the private image, compared (the parts
   above, the run's state, profile and diagnostics, the document's metadata and
