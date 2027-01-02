@@ -63,7 +63,8 @@ export function questionLines(allLines, bounds, marker, raw,
       continue;
     const [lead, ...body] = line.spans;
     if (
-      line.text.toLowerCase().startsWith("permission to reproduce items") &&
+      // The notice's second paragraph can stand apart from the first, or alone.
+      /^(?:permission to reproduce items|to avoid the issue of disclosure)/i.test(line.text.trim()) &&
       lead.size < 0.85 * marker.size
     ) {
       legalFooter = [lead.size, line.bbox[3]];

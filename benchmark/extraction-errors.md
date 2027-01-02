@@ -13535,3 +13535,17 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
 - **"Cannot read properties of undefined (reading '0')"** (0625 and 0972 s23 P32, 0445
   s22 P41 and P43): a speck, all its points within 0.3 pt, was taken for a line.
 - **Scope:** only papers whose reading failed.
+
+### Copyright notice at the end of the last question (mcq_layout 56, written_layout 112)
+
+- **Date:** 2027-01-02. First failing stage: page text that is no question (mcq-layout.js
+  `questionLines`, written-layout.js `copyright`).
+- **Symptom:** "To avoid the issue of disclosure of answer-related information …" stood in the
+  last question of 44 papers (17 multiple choice, 2016 to 2023; 27 written: 9489, 9608, 9702
+  Paper 5, 9707). Both readers knew only the paragraph "Permission to reproduce items …"
+  before it, which is set apart from it or printed elsewhere.
+- **Rule:** the second paragraph opens the notice as well.
+- **Checked:** 8 of 142 multiple-choice papers and all 12 written papers read changed by that
+  one block; 21 papers from the word index read again, none keeps it.
+- **Left:** 0625 w18 P13 Q2: the section letters A to D along a time axis. The dashed lines
+  between them are taken for a table, so the drawing loses them and "B C D" becomes one label.

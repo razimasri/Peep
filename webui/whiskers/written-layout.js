@@ -81,7 +81,7 @@ const mirroredConnector = /^أو\s*:?$/;
 const dotsPattern = /(?:[.\u2026]\s*){5,}/g;
 const examiner = /\bFor\s+Examiner['’′]s\s+Use\b\s*:?/i;
 const copyright =
-  /^(?:Copyright\s+Acknowledg(?:e)?ments\s*:?$|Permission to reproduce items\b|Every reasonable effort has been made (?:to trace|by the publisher)\b|(?:University of )?Cambridge International Examinations is part of\b)/i;
+  /^(?:Copyright\s+Acknowledg(?:e)?ments\s*:?$|Permission to reproduce items\b|To avoid the issue of disclosure\b|Every reasonable effort has been made (?:to trace|by the publisher)\b|(?:University of )?Cambridge International Examinations is part of\b)/i;
 const pageLimit = 788;
 const compact = (text) => text.replace(/\s+/g, "");
 const normalize = (line) => readingText(line).trim();

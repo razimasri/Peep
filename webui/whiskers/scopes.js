@@ -73,6 +73,12 @@ export const SCOPES = Object.freeze({
       why: "An introduction printed between two parts goes to the next one; only the Cambridge written reading does this. Which papers print one is not stored." },
     111: { affects: [{ role: [] }],
       why: "More ways of numbering, known only to the second reading of a Cambridge paper in which no question opened. Those papers failed until now; the 29 stored ones that needed the second reading read the same." },
+    112: { affects: [
+      { role: question, route: ["cambridge/written"], syllabus: ["9489"], year: [2023, 2025] },
+      { role: question, route: ["cambridge/written"], syllabus: ["9608"], year: [2015, 2021] },
+      { role: question, route: ["cambridge/written"], syllabus: ["9702"], component: ["5"], year: [2015, 2015] },
+      { role: question, route: ["cambridge/written"], syllabus: ["9707"], year: [2015, 2015] }],
+      why: "The notice \"To avoid the issue of disclosure\" is left out. The whole library's word index holds it in the last question of 27 written papers, all of these." },
   },
   mcq_layout: {
     52: { affects: "all", why: "Raised figures above a question and formulas opening with a choice letter: which papers print them is not stored. Only multiple choice has this component." },
@@ -81,6 +87,8 @@ export const SCOPES = Object.freeze({
       why: "Questions headed by a label word (\"Vraag 3\") are read for Cambridge papers alone; which of them print one is not stored." },
     55: { affects: [{ board: ["Cambridge"] }],
       why: "Choice letters set as one string (\"B C D\") are told apart in Cambridge papers alone; older runs do not store which questions they are missing from." },
+    56: { affects: [{ board: ["Cambridge"], syllabus: ["0610", "0625", "0653", "0654", "0973", "8024", "9701", "9702", "9708"], year: [2016, 2023] }],
+      why: "The notice \"To avoid the issue of disclosure\" is left out. The whole library's word index holds it in 17 multiple-choice papers, all of these syllabuses and years." },
   },
   scheme_layout: {
     13: { affects: "all", why: "Any scheme can hold the labels, totals, shading or turned pages read now; older runs do not store them. Only mark schemes have this component." },
