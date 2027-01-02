@@ -39,6 +39,14 @@ Cambridge route: `letteredQuestions` is IB-only and expects the A4 margin (48–
 - **All such papers:** the rule is triggered by the cover saying the questions or answers are
   on inserted or pre-printed sheets, never by a syllabus code.
 
+## Who builds what
+
+- **Engine session** (branch `sheet-papers`, this worktree): steps 1–4 and **step 6
+  (re-reads)**. Step 6 follows once the reading of step 2 works.
+- **Host session** (its own branch from main, e.g. `sheet-papers-host`): step 5 (the
+  importer's wait state) and step 7 (A3 printing). It shares one cover predicate with the
+  engine's cover rule and says where the engine branch should use it.
+
 ## Design
 
 The cover file stays the paper's original (`question_paper`), and the insert stays a
