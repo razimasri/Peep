@@ -101,7 +101,7 @@ export function maintenancePool(width, onSaved) {
       slot.checked = true;
       try {
         const file = await bank.files.repositoryFile(candidate.path);
-        const found = await client.checkPrivateRevision(library, file, candidate.options);
+        const found = await client.checkPrivateRevision(library, file, candidate.options, candidate.name);
         if (!found.same) return void compared.differs++;
         if (generation !== client.generation || ahead.get(candidate.document_id) !== slot || bank.closed) return;
         ahead.delete(candidate.document_id);

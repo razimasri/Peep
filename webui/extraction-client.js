@@ -121,11 +121,12 @@ export class ExtractionClient {
     return this.preparePrivateCandidate("prepare_private_revision_activation", library, file, options, reviewed, overlay);
   }
   // Whether the update read ahead gives the stored output; nothing is saved.
-  async checkPrivateRevision(library, file, options = {}) {
+  // filename: the document's name in the library, which its stored file may not bear.
+  async checkPrivateRevision(library, file, options = {}, filename = file.name) {
     const generation = this.generation;
     const data = await file.arrayBuffer();
     if (generation !== this.generation) throw new Error("Operation cancelled.");
-    return this.request("check_private_revision", { library, data, filename: file.name, options }, [data]);
+    return this.request("check_private_revision", { library, data, filename, options }, [data]);
   }
   // library: the saved database File, which the worker reads in pieces.
   async preparePrivateCandidate(type, library, file, options, reviewed = false, overlay) {
