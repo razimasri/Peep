@@ -375,7 +375,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       const kept = new Set(await publishSame(bank, found.map(({ note }) => note), async () => {
         const since = performance.now();
         try { return await pool.quiet(); } finally { quiet = Math.round(performance.now() - since); }
-      }));
+      }, detail));
       saved = true;
       for (const { candidate } of found) {
         // Noted or not, three times is enough: it waits for the library to be reopened.

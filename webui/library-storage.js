@@ -1069,10 +1069,12 @@ export async function publishSecondOpinions(bank, entries) {
 // its run and replaces nothing. Returns the documents noted.
 // quiet: asked before the commit, it lets the readers' questions of this version
 // end, and gives back what lets them ask again (hosted-maintenance.js).
-export async function publishSame(bank, entries, quiet) {
+// report: given the save's steps for the log (library-worker.js sameSave).
+export async function publishSame(bank, entries, quiet, report) {
   return navigator.locks.request("peep-library:" + bank.id, async () => {
     const baseline = await bank.dbHandle.getFile();
     const changes = await bank.prepareSame(baseline, await librarySchema(), entries);
+    report?.(changes.steps);
     const reopen = await quiet?.();
     try { await bank.rebase(await commitLibrary(bank, baseline, changes)); }
     finally { reopen?.(); }

@@ -164,10 +164,11 @@ function replace(next) {
 }
 // change(db, listing): after its last commit it tells the stored list what it
 // changed (library-listing.js trackListing), or the next open reads the library.
-async function edit(file, change, overlay) {
+// step(name, ms): told how long each part of the list step took, for the log.
+async function edit(file, change, overlay, step) {
   const { db } = await openFile(file, undefined, overlay);
   try {
-    change(db, trackListing(db));
+    change(db, trackListing(db, { step }));
     return db.changes();
   } finally { db.close(); }
 }
@@ -694,16 +695,30 @@ const operations = {
     const { Database } = await openSqlite();
     const reference = new Database();
     let kept;
+    // For the log, by step: its time, and _KiB, what was read of the library since
+    // the step before it. The list's parts (list_…) are within open and library_list.
+    const steps = {};
+    let last = performance.now(), readAt = fileReads.bytes;
+    const step = (name, ms) => {
+      const key = name.replaceAll(" ", "_"), read = fileReads.bytes - readAt;
+      steps[key] = (steps[key] ?? 0) + ms;
+      if (read >= 1024) steps[key + "_KiB"] = (steps[key + "_KiB"] ?? 0) + Math.round(read / 1024);
+      readAt = fileReads.bytes;
+    };
+    const mark = (name) => { const now = performance.now(); step(name, now - last); last = now; };
     try {
       reference.run(schema);
       return await edit(file, (db, listing) => {
+        mark("open");
         db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
         addMissingTables(db, reference);
         kept = recordSame(db, entries);
         db.run("COMMIT");
+        mark("record");
         if (kept.length) listing.append({ documents: kept, selectedPapers: [] });
         else listing.keep();
-      }).then((changes) => Object.assign(changes, { kept }));
+        mark("library list");
+      }, undefined, step).then((changes) => { mark("changed pages"); return Object.assign(changes, { kept, steps }); });
     } finally { reference.close(); }
   },
   // A person's choice between Peep's pieces and the second reading of a formula.
