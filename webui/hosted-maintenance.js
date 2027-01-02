@@ -56,7 +56,7 @@ export function maintenancePool(width, onSaved) {
             refill(bank, glyphs);
             return;
           }
-        } catch { /* Not told: it is compared again when it is saved. */ }
+        } catch (error) { console.warn(`${candidate.name} was not compared ahead: ${error.message}`); /* It is compared again when it is saved. */ }
       }
       slot.prepared = generation === client.generation;
     } catch (error) {
@@ -93,8 +93,10 @@ export function maintenancePool(width, onSaved) {
       const next = planned.get(id);
       if (!next || next.signature !== candidate.signature || next.path !== candidate.path) noted.delete(id);
     }
-    refill(bank).catch(error => console.warn("Updates are not read ahead: " + error.message));
+    return refill(bank).catch(error => console.warn("Updates are not read ahead: " + error.message));
   }
+  // Until a document being read ahead is read and compared.
+  const settle = id => ahead.get(id)?.ready;
   // The notes ready for a save; they leave the pool.
   function takeNotes() {
     const found = [...noted.values()];
@@ -145,7 +147,7 @@ export function maintenancePool(width, onSaved) {
   }
 
   return {
-    clients, take, releaseIdle, join, readAhead, feed, takeNotes, saved: onSaved,
+    clients, take, releaseIdle, join, readAhead, feed, settle, takeNotes, saved: onSaved,
     isNoted: id => noted.has(id),
     get notes() { return noted.size; },
     // Don't keep a whole library-update window resident during a long import.

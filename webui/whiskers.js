@@ -576,8 +576,15 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         // What the pool read ahead and found unchanged is noted in one save; its
         // workers go on with the plan meanwhile.
         if (pool && !jobs.length && !reverted && !candidates.some(awaitsApproved)) {
-          pool.feed(bank, candidates.filter(candidate => candidate.automatic && !candidate.approved && !skipped.has(candidate.document_id)),
-            busy(false) ? 1 : Infinity);
+          const fed = candidates.filter(candidate => candidate.automatic && !candidate.approved && !skipped.has(candidate.document_id));
+          await pool.feed(bank, fed, busy(false) ? 1 : Infinity);
+          // The first is waited for: unchanged, it is noted here with the others
+          // ready, and only one that differs goes on to a save of its own.
+          if (fed.length && !pool.notes) {
+            phaseLabel = 'Reading ahead';
+            render();
+            await Promise.resolve(pool.settle(fed[0].document_id)).catch(() => {});
+          }
           const found = pool.takeNotes();
           if (found.length) {
             if (await saveSame(found, planMs, planning - started)) replan = true;
