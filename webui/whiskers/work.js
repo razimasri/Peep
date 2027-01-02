@@ -57,7 +57,7 @@ function sourceOf({ document_id: id, run_id, key_json }, facts) {
   const [kind, importer, state, components, engine, engine_revision, evidence_provider, resolved_path, reverted] = JSON.parse(key_json);
   return { id, kind, media_type: "application/pdf", ...(run_id != null && { runs: [{ id: run_id, importer, state, components,
     configuration: { ...(engine && { engine }), engine_revision, evidence_provider, ...(resolved_path && { resolved_path }), ...(reverted && { manual_revert: true }),
-      ...facts.options, ...(facts.facts && { facts: facts.facts }), ...(facts.change && { change: facts.change }), ...(facts.glyphs && { glyph_inputs: null }) } }] }) };
+      ...facts.options, ...(facts.facts && { facts: facts.facts }), ...(facts.variant && { variant: facts.variant }), ...(facts.change && { change: facts.change }), ...(facts.glyphs && { glyph_inputs: null }) } }] }) };
 }
 // Documents as the stored list gives them, from their latest runs.
 function readRuns(db, ids) {
@@ -153,6 +153,7 @@ function write(db, ids, found, opinions) {
     groups.set(key, undefined);
     const facts = { options: Object.fromEntries(OPTIONS.filter((name) => name in config).map((name) => [name, config[name]])), folder: path === undefined ? had.folder : folderOf(path) };
     if (config.facts) facts.facts = config.facts;
+    if (config.variant) facts.variant = config.variant;
     if (config.change) facts.change = change;
     if (config.glyph_inputs !== undefined) facts.glyphs = 1;
     if (config.glyph_inputs && changedGlyphInputs(config, assignments).length) facts.changed = 1;

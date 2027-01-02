@@ -1,6 +1,6 @@
 import { beginJob, detail, endJob, stage as timingStage } from "./hosted-performance.js";
 import { hostedViewer, sharedViewer, request as hostedRequest, withHostedWriter } from './server-files.js';
-import { publishMaintenanceFailure, publishSchemeExtraction, publishSecondOpinions, publishWork } from './library-storage.js';
+import { publishMaintenanceFailure, publishSchemeExtraction, publishSame, publishSecondOpinions, publishWork } from './library-storage.js';
 import { approveJsRevision, publishJsRevision } from './revision-preflight.js';
 import { activity as panel, openPdf } from './activity.js';
 import { verifiedPipeline, versions } from './whiskers/versions.js';
@@ -86,6 +86,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   const rereads = new Map();
   const withoutOriginal = new Set();
   const problems = new Map();
+  // What this session read again, and how much of it gave the stored output.
+  const tally = { read: 0, same: 0 };
   let controller;
   // checking: new versions have not been held against every document yet. unchecked:
   // which papers were read a second time is not known for all of them.
@@ -163,7 +165,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         !skipped.has(c.document_id)).length,
       attention, attentionTotal: attention.length, approved: approved.length, held,
       // For a monitor (tools/hosted/progress.mjs).
-      progress: planned ? { judged, filled, counts: counts && { expected: counts.expected, known: counts.known, unaffected: counts.unaffected }, held: held.length,
+      progress: planned ? { judged, filled, counts: counts && { expected: counts.expected, known: counts.known, unaffected: counts.unaffected }, held: held.length, read: tally.read, same: tally.same,
         maths: { left: opinionsLeft(), unsaved: unsavedOpinions.length, off: opinionOff, since: reading?.since } } : undefined,
       checking: running && !planned || checking, blocked: stalled || !!blockedBy,
       status: blockedBy || (stalled ? 'Library updates are waiting after a problem. See Needs attention.' : reverted ? `Automatic updates are off because ${reverted} was reverted.`
@@ -241,6 +243,11 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     clearTimeout(timer);
     timer = setTimeout(tick, delay);
   }
+  const updated = (item) => {
+    tally.read++;
+    if (item.note === SAME_NOTE) tally.same++;
+    panel.finish(item, 'updated');
+  };
   const answersNote = saved => saved.summary?.same ? SAME_NOTE : `Answers updated (${saved.summary?.entries ?? 0} groups, ${saved.summary?.linked ?? 0} linked).`;
   // followers: the next documents already read, saved with this one (tick).
   async function run(candidate, slot, followers) {
@@ -270,8 +277,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         if (!file) throw new Error('The original isn’t included in this library.');
         const saved = await publishSchemeExtraction(bank, source, file, slot, followers);
         problems.delete(candidate.document_id);
-        panel.finish({ key: 'update:' + candidate.document_id, name: candidate.name,
-          note: answersNote(saved) }, 'updated');
+        updated({ key: 'update:' + candidate.document_id, name: candidate.name,
+          note: answersNote(saved) });
         try { timingStage("refresh"); await refresh(true); }
         catch (error) { issue = 'Saved. Reopen the library to refresh the view. ' + error.message; }
         return;
@@ -290,7 +297,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       skippable = false;
       interruption = '';
       problems.delete(candidate.document_id);
-      panel.finish({ key: 'update:' + candidate.document_id, name: candidate.name, note: candidate.approved ? 'Approved update saved.' : saved.same ? SAME_NOTE : 'Questions updated.' }, 'updated');
+      updated({ key: 'update:' + candidate.document_id, name: candidate.name, note: candidate.approved ? 'Approved update saved.' : saved.same ? SAME_NOTE : 'Questions updated.' });
       if (saved.warning) issue = saved.warning;
       try { timingStage("refresh"); await refresh(true); }
       catch (error) { issue = 'Saved. Reopen the library to refresh the view. ' + error.message; }
@@ -352,6 +359,37 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     ({ waiting, failures, held: heldUpdates, checking, unchecked, begun, uncounted, judged, filled } = result);
     if (result.folders) setUpdateFolders(result.folders);
     return result.candidates;
+  }
+  // Papers read ahead whose reading gave the stored output, noted in one save.
+  // False when another program holds or changed the library: they are read again.
+  async function saveSame(found, planMs, lock) {
+    phaseLabel = 'Noting papers read again without change';
+    render();
+    beginJob('update paper', `${found.length} unchanged`, { lock }, planMs);
+    let saved = false;
+    try {
+      const kept = new Set(await publishSame(bank, found.map(({ note }) => note)));
+      saved = true;
+      for (const { candidate } of found) {
+        // Noted or not, three times is enough: it waits for the library to be reopened.
+        const count = (rereads.get(candidate.document_id) ?? 0) + 1;
+        rereads.set(candidate.document_id, count);
+        if (count >= 3) skipped.add(candidate.document_id);
+        if (!kept.has(candidate.document_id)) continue;
+        problems.delete(candidate.document_id);
+        pool.saved();
+        updated({ key: 'update:' + candidate.document_id, name: candidate.name, note: SAME_NOTE });
+      }
+      detail({ papers: kept.size });
+    } catch (error) {
+      if (unknownSave(error)) throw error;
+      if (!(libraryBusy(error) || error.cause?.name === 'LibraryChanged')) throw error;
+      return false;
+    } finally {
+      planKey = undefined;
+      endJob(saved ? 'saved' : 'not saved');
+    }
+    return true;
   }
   // The second readings made so far, in one save. False when another program
   // holds or changed the library: they are kept for the next try.
@@ -535,6 +573,18 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
           }
           checkedLast = false;
         }
+        // What the pool read ahead and found unchanged is noted in one save; its
+        // workers go on with the plan meanwhile.
+        if (pool && !jobs.length && !reverted && !candidates.some(awaitsApproved)) {
+          pool.feed(bank, candidates.filter(candidate => candidate.automatic && !candidate.approved && !skipped.has(candidate.document_id)),
+            busy(false) ? 1 : Infinity);
+          const found = pool.takeNotes();
+          if (found.length) {
+            if (await saveSame(found, planMs, planning - started)) replan = true;
+            else locked = true;
+            return;
+          }
+        }
         // Between two updates, and as a due turn between imports.
         if (opinionsReady() && !jobs.length && !candidates.some(awaitsApproved)) {
           if (await saveOpinions(planMs, planning - started)) replan = true;
@@ -563,18 +613,20 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         // leave originals out) cannot be read again: passed over, not failed.
         while (!reverted && !candidate) {
           for (const c of candidates) {
-            if (c.manual || skipped.has(c.document_id)) continue;
+            if (c.manual || skipped.has(c.document_id) || pool?.isNoted(c.document_id)) continue;
             if (await bank.files.hasOriginal(c.path)) { candidate = c; break; }
             skipped.add(c.document_id);
             withoutOriginal.add(c.document_id);
           }
-          if (candidate || !automaticLeft() || held()) break;
+          if (candidate || pool?.notes || !automaticLeft() || held()) break;
           ahead = Math.min(ahead * 4, 3200);
           planKey = undefined;
           candidates = await plan();
         }
         ahead = AHEAD;
         if (!candidate) {
+          // All that is planned was read ahead without change: the next turn notes it.
+          if (pool?.notes) { replan = true; return; }
           pool?.releaseIdle();
           const counting = uncounted !== null && uncounted !== countedFrom;
           if ((unchecked && !opinionOff || counting) && !jobs.length && !held()) {
@@ -601,7 +653,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
           else if (pool) {
             const limit = Math.min(pool.clients.length - 1, busy(false) ? 1 : Infinity);
             if (!reverted && limit) for (const item of candidates) {
-              if (item === candidate || item.manual || skipped.has(item.document_id)) continue;
+              if (item === candidate || item.manual || skipped.has(item.document_id) || pool.isNoted(item.document_id)) continue;
               if (!await bank.files.hasOriginal(item.path)) continue;
               next.push(item);
               if (next.length === limit) break;
@@ -659,8 +711,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
             problems.delete(follower.document_id);
             pool.saved();
             reread(follower);
-            panel.finish({ key: 'update:' + follower.document_id, name: follower.name,
-              note: saved.same ? SAME_NOTE : follower.kind === 'mark_scheme' ? answersNote(saved) : 'Questions updated.' }, 'updated');
+            updated({ key: 'update:' + follower.document_id, name: follower.name,
+              note: saved.same ? SAME_NOTE : follower.kind === 'mark_scheme' ? answersNote(saved) : 'Questions updated.' });
           }
           noteAttempt(id, candidate, false);
           if (request) requests.delete(request.id);

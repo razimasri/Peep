@@ -3,7 +3,7 @@ import { SHOWN_REVISION } from "../shown-revision.js";
 // produced by the current JS engine, components and evidence provider.
 // Read-only; scheduling and publication belong to the browser host.
 import { rows } from "./records.js";
-import { asRead, sameJoin } from "./reading-same.js";
+import { asRead, fingerprintOf, hasSame, noteSame, sameJoin } from "./reading-same.js";
 import { checks, componentSnapshot, runPipeline, versions } from "./versions.js";
 import { allScoped, asksGlyphs, identityFacts, runFacts, stepsKey, unaffectedRuns, versionSteps } from "./run-state.js";
 import { changeGroup, changeMetrics, changeRate, changeTier } from "./change-metrics.js";
@@ -419,4 +419,22 @@ export function recordOpinions(db, entries) {
     stored.push(run.document_id);
   }
   return stored;
+}
+
+// Notes of readings that gave the stored output (private-append.js, check), many
+// in one save. Each is looked at again here: its run is still the document's
+// latest and as it was compared, and the symbols read by hand are the same.
+// Returns the documents noted; the others are read again in their turn.
+export function recordSame(db, entries) {
+  if (!hasSame(db)) return [];
+  const glyphs = mix(JSON.stringify(glyphAssignments(db))), kept = [];
+  for (const { document_id, sha256, run, fingerprint, compared, glyphs: read, components_json, configuration_json } of entries) {
+    const [latest] = rows(db, `SELECT er.id,er.state FROM document d JOIN local_file f ON f.id=d.file_id
+      JOIN extraction_run er ON er.id=(SELECT max(id) FROM extraction_run WHERE document_id=d.id) WHERE d.id=? AND f.sha256=?`, [document_id, sha256]);
+    const known = latest && fingerprintOf(db, run);
+    if (!latest || latest.id !== run || latest.state !== "succeeded" || read !== glyphs || (known === undefined ? !compared : known !== fingerprint)) continue;
+    noteSame(db, run, fingerprint, { components_json, configuration_json });
+    kept.push(document_id);
+  }
+  return kept;
 }

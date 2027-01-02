@@ -22,11 +22,14 @@ export const fingerprintOf = (db, run) => hasSame(db) ? rows(db, "SELECT fingerp
 export function keepFingerprint(db, run, fingerprint) {
   if (hasSame(db)) db.run("INSERT OR REPLACE INTO reading_same (run_id,fingerprint) VALUES (?,?)", [run, fingerprint]);
 }
-// reading: the new run as extracted, { components_json, configuration_json }.
+// What is noted of a new reading, { components_json, configuration_json } as extracted.
 // change: what-a-re-read-changed with no parts (change-metrics.js).
-export function noteSame(db, run, fingerprint, reading, change) {
+export function sameNote(reading, change) {
   const { engine, engine_revision, evidence_provider, glyph_inputs, facts } = JSON.parse(reading.configuration_json);
+  return { components_json: reading.components_json, configuration_json: JSON.stringify({ engine, engine_revision, evidence_provider,
+    ...(glyph_inputs && { glyph_inputs }), ...(facts && { facts }), change }) };
+}
+export function noteSame(db, run, fingerprint, { components_json, configuration_json }) {
   db.run(`INSERT OR REPLACE INTO reading_same (run_id,fingerprint,components_json,configuration_json,checked_at) VALUES (?,?,?,?,?)`,
-    [run, fingerprint, reading.components_json, JSON.stringify({ engine, engine_revision, evidence_provider,
-      ...(glyph_inputs && { glyph_inputs }), ...(facts && { facts }), change }), new Date().toISOString()]);
+    [run, fingerprint, components_json, configuration_json, new Date().toISOString()]);
 }

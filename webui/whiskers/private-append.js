@@ -1,9 +1,9 @@
 // Private, standalone question-paper subset of importers/library.py.
 // No filesystem handles or caller-supplied record sets enter this boundary.
-import { assess, glyphAssignments } from "./maintenance.js";
+import { assess, glyphAssignments, mix } from "./maintenance.js";
 import { questionChange, recordQuestionChange, sameChange } from "./change-metrics.js";
 import { outputFingerprint } from "./fingerprint.js";
-import { fingerprintOf, hasSame, keepFingerprint, noteSame } from "./reading-same.js";
+import { fingerprintOf, hasSame, keepFingerprint, noteSame, sameNote } from "./reading-same.js";
 import { rows, insert, nameSyllabus, repairBarcodeNames } from "./records.js";
 import { checkBasename, digest, isSourcePath } from "./catalogue.js";
 import { extractDocument } from "./extract.js";
@@ -635,8 +635,8 @@ export async function preExtractAppend(data, filename, adapters, options, glyphs
   const snapshot = await extractWithGlyphs(data, filename, adapters, options, glyphs);
   const hash = snapshot.source_sha256 ?? await digest(data);
   const inputs = JSON.stringify([filename, options, glyphs]);
-  return (image, pdf, name, currentAdapters, settings) =>
-    prepareCandidate(image, pdf, name, currentAdapters, settings, revision, revision ? { reviewed: false } : null,
+  return (image, pdf, name, currentAdapters, settings, reviewed, check = false) =>
+    prepareCandidate(image, pdf, name, currentAdapters, settings, revision, revision ? { reviewed: false, check } : null,
       { snapshot, hash, inputs });
 }
 
@@ -788,13 +788,20 @@ async function prepareCandidate(
     // one, else by comparing the two once they are both stored, which is undone.
     const base = activation && !activation.reviewed && snapshot.status === "succeeded" && hasSame(db) ? sameBase(db, target) : null;
     const known = base && fingerprintOf(db, base.run);
+    // check: nothing is saved here. The answer is the note itself, for a save of
+    // many (maintenance.js recordSame), or that the reading differs.
+    const check = Boolean(activation?.check), differs = { status: "differs", extractionStatus: snapshot.status };
     const same = (change) => {
       const reading = snapshot.records.extraction_run[0];
+      const note = sameNote(reading, change ?? sameChange(db, base.run, JSON.parse(reading.components_json), outside));
+      if (check) return { status: "private_revision_same", same: true, note: { document_id: target.documentId, sha256: hash, run: base.run, fingerprint,
+        compared: known === undefined, glyphs: mix(JSON.stringify(glyphs)), ...note } };
       db.run("BEGIN IMMEDIATE");
-      noteSame(db, base.run, fingerprint, reading, change ?? sameChange(db, base.run, JSON.parse(reading.components_json), outside));
+      noteSame(db, base.run, fingerprint, note);
       db.run("COMMIT");
       mark("same");
-      listing?.append({ documents: [target.documentId] });
+      // Its questions are as they were: only the document's own entry is read again.
+      listing?.append({ documents: [target.documentId], selectedPapers: [] });
       mark("library list");
       const saved = image instanceof Uint8Array ? { image: db.export() } : { changes: db.changes() };
       console.log(`Peep re-extract ${filename}: ${steps.join(", ")}`);
@@ -804,6 +811,7 @@ async function prepareCandidate(
         publication: { eligible: false, state: "not_attempted", reason: "The same output as the stored reading; only noted." } };
     };
     if (known === fingerprint) return same();
+    if (check && (!base || known !== undefined)) return differs;
     db.run("BEGIN IMMEDIATE");
     const appended = await appendSnapshot(db, snapshot, hash, size, filename, target);
     mark("append");
@@ -819,6 +827,7 @@ async function prepareCandidate(
         return same(change);
       }
     }
+    if (check) { db.run("ROLLBACK"); return differs; }
     keepFingerprint(db, run.runId, fingerprint);
     db.run("COMMIT");
     mark("validate");

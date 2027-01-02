@@ -11,6 +11,11 @@ export function maintenancePool(width, onSaved) {
   const clients = Array.from({ length: width }, () => new ExtractionClient(undefined, { keepAlive: true }));
   const ahead = new Map();
   let current;
+  // Papers read ahead whose reading gives the stored output: their notes wait for
+  // one save of them all, and their workers read on through what is planned
+  // (whiskers/reading-same.js). planned: what the last plan named, in its order.
+  const noted = new Map();
+  let planned = new Map(), reach = 0;
 
   function discard(slot) {
     ahead.delete(slot.candidate.document_id);
@@ -18,6 +23,8 @@ export function maintenancePool(width, onSaved) {
   }
 
   function releaseIdle() {
+    noted.clear();
+    planned = new Map();
     for (const slot of ahead.values()) discard(slot);
     for (const client of clients) if (client !== current?.client && client.worker) client.cancel();
   }
@@ -25,7 +32,7 @@ export function maintenancePool(width, onSaved) {
   function reserve(candidate) {
     const used = new Set([...ahead.values()].map(slot => slot.client));
     const client = clients.find(client => client !== current?.client && !used.has(client));
-    return { client, candidate, generation: client.generation, warm: Boolean(client.worker) };
+    return { client, candidate, generation: client?.generation, warm: Boolean(client?.worker) };
   }
 
   async function prepare(bank, slot, glyphs) {
@@ -40,6 +47,16 @@ export function maintenancePool(width, onSaved) {
         await prepareSchemeAhead(file, slot, assignments);
       } else {
         await client.preExtractRevision(file, candidate.name, candidate.options, assignments);
+        // Not what a person approved or what was held before: those get their own look.
+        if (candidate.automatic && !candidate.approved && !candidate.heldBefore && generation === client.generation) try {
+          const found = await client.checkPrivateRevision(await bank.dbHandle.getFile(), file, candidate.options);
+          if (found.same && generation === client.generation && ahead.get(candidate.document_id) === slot && !bank.closed) {
+            ahead.delete(candidate.document_id);
+            noted.set(candidate.document_id, { candidate, note: found.note });
+            refill(bank, glyphs);
+            return;
+          }
+        } catch { /* Not told: it is compared again when it is saved. */ }
       }
       slot.prepared = generation === client.generation;
     } catch (error) {
@@ -53,8 +70,40 @@ export function maintenancePool(width, onSaved) {
     }
   }
 
+  // Free workers go on with the next documents planned, one left for the document chosen.
+  let filling = false;
+  async function refill(bank, glyphs) {
+    if (filling) return;
+    filling = true;
+    try {
+      for (const item of planned.values()) {
+        if (ahead.size >= reach || bank.closed) break;
+        if (ahead.has(item.document_id) || noted.has(item.document_id) || item.document_id === current?.candidate.document_id) continue;
+        if (!await bank.files.hasOriginal(item.path)) { planned.delete(item.document_id); continue; }
+        if (ahead.size >= reach || ahead.has(item.document_id) || planned.get(item.document_id) !== item) continue;
+        readAhead(bank, item, glyphs ??= readGlyphs(bank));
+      }
+    } finally { filling = false; }
+  }
+  // items: the automatic updates of a new plan, in order. most: how many may be read at once.
+  function feed(bank, items, most) {
+    planned = new Map(items.map(item => [item.document_id, item]));
+    reach = Math.min(most, clients.length - 1);
+    for (const [id, { candidate }] of noted) {
+      const next = planned.get(id);
+      if (!next || next.signature !== candidate.signature || next.path !== candidate.path) noted.delete(id);
+    }
+    refill(bank).catch(error => console.warn("Updates are not read ahead: " + error.message));
+  }
+  // The notes ready for a save; they leave the pool.
+  function takeNotes() {
+    const found = [...noted.values()];
+    noted.clear();
+    return found;
+  }
+
   function take(bank, candidate, upcoming) {
-    const wanted = new Map([candidate, ...upcoming].map(item => [item.document_id, item]));
+    const wanted = new Map([...planned.values(), candidate, ...upcoming].map(item => [item.document_id, item]));
     for (const slot of ahead.values()) {
       const old = slot.candidate, next = wanted.get(old.document_id);
       if (!next || next.signature !== old.signature || next.name !== old.name || next.path !== old.path)
@@ -81,7 +130,10 @@ export function maintenancePool(width, onSaved) {
 
   // Its worker is free once a joined document is prepared for the save.
   function readAhead(bank, candidate, glyphs = readGlyphs(bank)) {
+    // One worker stays free for the document chosen.
+    if (ahead.size >= clients.length - 1) return;
     const slot = reserve(candidate);
+    if (!slot.client) return;
     ahead.set(candidate.document_id, slot);
     slot.ready = whileReading(updateKey(candidate.sha256), candidate.name, () => prepare(bank, slot, glyphs))
       .catch(error => {
@@ -93,7 +145,9 @@ export function maintenancePool(width, onSaved) {
   }
 
   return {
-    clients, take, releaseIdle, join, readAhead, saved: onSaved,
+    clients, take, releaseIdle, join, readAhead, feed, takeNotes, saved: onSaved,
+    isNoted: id => noted.has(id),
+    get notes() { return noted.size; },
     // Don't keep a whole library-update window resident during a long import.
     yieldToIntake() {
       if (ahead.size > 1) releaseIdle();

@@ -195,11 +195,11 @@ read again, 2,772 changed (16%; after the smaller fixes 4%), yet every one was s
 
 1. **Read first, save only differences** (built): a reading with the stored output is only noted beside its run (`reading_same`,
    [the rule](../schema/extraction-versioning.md#the-same-output)). On a small library an unchanged paper took about 1 s with its
-   reading and wrote 0.1 to 0.4 MB. Still to do: notes of many papers gathered into one save beside the chain of full saves, and
-   the first comparison of older runs done by several workers at once.
+   reading and wrote 0.1 to 0.4 MB. On Hosted the workers that read ahead also compare, older runs included, and the notes of
+   all they found unchanged go into one save; only papers that differ are saved one after another.
 2. **A new version never stops the work** (built): the check of new versions takes turns with re-reading what is already known to wait.
 3. **Fixes do not start the work again**: a waiting paper is read once by the newest versions; likely changes and papers in use first. Mostly so already.
-4. **Fixes reach fewer papers**: every reading, saved or noted, records its facts, so scopes can rule more papers out. Mark schemes record none yet.
+4. **Fixes reach fewer papers**: every reading, saved or noted, records its facts, so scopes can rule more papers out. A scope can now name a mark scheme's layout (`variant`). What is left is to declare narrower scopes with each fix: 21 are still `"all"`.
 
 ### Part F. Keeping it so
 

@@ -51,6 +51,8 @@ const CONDITIONS = {
   tables: (facts) => facts.tables == null ? undefined : facts.tables > 0,
   diagnostic: (facts, listed) => facts.diagnostics && facts.diagnostics.some((reason) => listed.includes(reason)),
   glyph: (facts, listed) => facts.glyphs && facts.glyphs.some((key) => listed.includes(key)),
+  // A mark scheme's layout, as its reader named it.
+  variant: (facts, listed) => some(facts.variant && [facts.variant], listed),
   font: (facts, listed) => facts.fonts && facts.fonts.some((name) => listed.some((start) => name.startsWith(start))),
 };
 // Read from the stored questions, so only when a paper hangs on them.
@@ -89,7 +91,7 @@ export function identityFacts(db, ids) {
 // What a run's own configuration says of its paper.
 export function runFacts(role, config, stored = {}) {
   const { figures, tables, formats, tried, fonts } = config.facts ?? {};
-  return { role, route: config.resolved_path, figures, tables, formats, tried, fonts,
+  return { role, route: config.resolved_path, figures, tables, formats, tried, fonts, ...(config.variant && { variant: config.variant }),
     // Lookups are complete only from glyphs 44.
     // null: they are there, and only the run itself has them (work.js).
     ...(stored.glyphs?.version >= 44 && config.glyph_inputs !== null && { glyphs: Object.keys(config.glyph_inputs ?? {}) }) };

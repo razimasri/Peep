@@ -1065,6 +1065,17 @@ export async function publishSecondOpinions(bank, entries) {
   });
 }
 
+// Readings that gave the stored output, many in one save: each is noted beside
+// its run and replaces nothing. Returns the documents noted.
+export async function publishSame(bank, entries) {
+  return navigator.locks.request("peep-library:" + bank.id, async () => {
+    const baseline = await bank.dbHandle.getFile();
+    const changes = await bank.prepareSame(baseline, await librarySchema(), entries);
+    await bank.rebase(await commitLibrary(bank, baseline, changes));
+    return changes.kept;
+  });
+}
+
 // Judge further which documents wait to be read again (whiskers/work.js), as far
 // as a few seconds reach. The caller holds the document lock.
 export async function publishWork(bank) {

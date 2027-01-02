@@ -350,6 +350,7 @@ async function prepareBank({ name, entries = [], handle, file = chooseDatabase(e
       opinionInput: (file, candidate) => library.ask("opinionInput", { file, candidate }),
       prepareWork: (file, schema, seconds) => library.ask("advanceWork", { file, schema, seconds }),
       prepareOpinions: (file, entries) => library.ask("opinionSave", { file, entries }),
+      prepareSame: (file, schema, entries) => library.ask("sameSave", { file, schema, entries }),
       prepareRevert: (file, proof) => library.ask("revert", { file, proof }),
       prepareCorrection: (file, schema, record) => library.ask("correct", { file, schema, record }),
       prepareGlyphAssignment: (file, schema, assignment) => library.ask("assignGlyph", { file, schema, assignment }),

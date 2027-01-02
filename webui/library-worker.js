@@ -11,7 +11,7 @@ import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQues
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
 import { beginListing, changedDocuments, changedWork, hasListing, indexQuestionBatch, listingMark, placesState, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, shownState, trackListing, withOnly, workState } from "./library-listing.js";
-import { assess, glyphAssignments, opinionInput, recordFailure, recordOpinions, scan } from "./whiskers/maintenance.js";
+import { assess, glyphAssignments, opinionInput, recordFailure, recordOpinions, recordSame, scan } from "./whiskers/maintenance.js";
 import { planWork, share } from "./whiskers/work.js";
 import { placesLeft } from "./document-places.js";
 import { treesLeft } from "./tree-counts.js";
@@ -688,6 +688,24 @@ const operations = {
     db.run("COMMIT");
     listing.keep({ opinions });
   }),
+  // Readings that gave the stored output, noted beside their runs in one save
+  // (whiskers/reading-same.js). Their questions are as they were.
+  async sameSave({ file, schema, entries }) {
+    const { Database } = await openSqlite();
+    const reference = new Database();
+    let kept;
+    try {
+      reference.run(schema);
+      return await edit(file, (db, listing) => {
+        db.run("PRAGMA foreign_keys=ON; BEGIN IMMEDIATE");
+        addMissingTables(db, reference);
+        kept = recordSame(db, entries);
+        db.run("COMMIT");
+        if (kept.length) listing.append({ documents: kept, selectedPapers: [] });
+        else listing.keep();
+      }).then((changes) => Object.assign(changes, { kept }));
+    } finally { reference.close(); }
+  },
   // A person's choice between Peep's pieces and the second reading of a formula.
   chooseReading: ({ file, choice }) => edit(file, (db, listing) => {
     db.run("BEGIN IMMEDIATE");

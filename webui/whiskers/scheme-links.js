@@ -8,7 +8,7 @@
 // db: an open SQLite database (sqlite.js); the caller owns the transaction.
 import { glyphReviewDiagnostics } from "./glyph-review.js";
 import { recordSchemeChange, schemeChange } from "./change-metrics.js";
-import { hasSame, noteSame } from "./reading-same.js";
+import { hasSame, noteSame, sameNote } from "./reading-same.js";
 export const SCHEME_IMPORTER = "whiskers-js-scheme";
 const values = (db, sql, params = []) => db.exec(sql, params)[0]?.values ?? [];
 
@@ -254,7 +254,7 @@ export function saveSchemeEntries(db, documentId, papers, scheme, startedAt, out
     if (same) db.run("ROLLBACK TO scheme_same");
     db.run("RELEASE scheme_same");
     if (same) {
-      noteSame(db, prior[0], "", { components_json: reading[0], configuration_json: reading[1] }, changed);
+      noteSame(db, prior[0], "", sameNote({ components_json: reading[0], configuration_json: reading[1] }, changed));
       return { entries: scheme.entries.length, linked, unlinked, same: true };
     }
   }

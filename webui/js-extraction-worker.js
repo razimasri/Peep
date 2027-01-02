@@ -106,7 +106,7 @@ self.onmessage = ({ data: request }) => {
           { readCover, readDecodedCover, picturePages, openPages, syllabusIndex: await references() },
           request.options,
         );
-      } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation" || type === "compare_held") {
+      } else if (type === "extract" || type === "pre_extract_append" || type === "pre_extract_revision" || type === "prepare_private_append" || type === "prepare_private_revision" || type === "prepare_private_revision_activation" || type === "check_private_revision" || type === "compare_held") {
         if (request.schemeData)
           throw new Error(
             "Combined scheme publication is deferred; submit the question paper alone.",
@@ -151,6 +151,14 @@ self.onmessage = ({ data: request }) => {
           // Reads the library, saves nothing (whiskers/held-compare.js).
           const { compareHeld } = await import("./whiskers/held-compare.js");
           result = await compareHeld(fileSource(request.library), new Uint8Array(request.data), request.filename, adapters, request.options);
+        } else if (type === "check_private_revision") {
+          // Whether the update read ahead gives the stored output: reads the
+          // library, saves nothing, and leaves what was read ahead for its save.
+          if (!pendingRevision) throw new Error("Nothing was read ahead to check.");
+          const before = { ...fileReads };
+          result = await pendingRevision(fileSource(request.library), new Uint8Array(request.data), request.filename, adapters, request.options, false, true);
+          const over = libraryBudget(type, { reads: fileReads.reads - before.reads, bytes: fileReads.bytes - before.bytes });
+          if (over) postMessage({ over });
         } else if (type !== "extract") {
           // Saves keep the library's stored list current (library-listing.js).
           const { trackListing } = await import("./library-listing.js");

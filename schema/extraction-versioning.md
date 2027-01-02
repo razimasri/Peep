@@ -125,6 +125,7 @@ alternative is a set of conditions that must all hold:
 | `glyph` | a run that looked up one of the glyph keys (glyphs 44 onwards) |
 | `tried` | a figure that one of the readers was given, whether it read it or not |
 | `font` | a font whose name begins with one of the texts |
+| `variant` | a mark scheme whose layout its reader named as one of these (`structure.variant`) |
 
 Rules:
 
@@ -202,6 +203,11 @@ saved in full when its reading differs.
 - **Mark schemes** are written as before inside a savepoint and undone when the
   reading, the run's state and diagnostics and every link to a question part
   are as stored.
+- On Hosted the workers that read ahead also compare, without saving: the
+  notes of papers found the same wait for one save of them all
+  (`recordSame`), which looks at each again (still the document's latest run,
+  the same fingerprint or none, the same symbols read by hand). Papers that
+  differ go through the save of one paper after another as before.
 - Never for a re-read a person asked for or approved, a run that did not
   succeed, a reverted run, or another engine's run: those are saved as before.
 - The note goes with its run when the run is deleted. Peep can work it all out

@@ -121,8 +121,9 @@ function speed(samples, start, at, updated) {
   return time < 2 * SAMPLE ? 'measuring' : `${number(Math.round((updated - from.updated) / time * 3600000))} an hour   (${number(updated - from.updated)} in the last ${span(time / 1000)})`;
 }
 function details({ progress, checking, now } = {}, output, samples, start, at) {
-  const { counts, held, judged } = progress ?? {};
+  const { counts, held, judged, read, same } = progress ?? {};
   return [`  Speed        ${speed(samples, start, at, output.updates ?? 0)}${checking && judged != null && !now ? ' · in turn with Finding' : ''}`,
+    ...(read ? [`  Unchanged    ${number(same)} of ${number(read)} read again gave the stored result and were only noted`] : []),
     ...(counts?.known ? [`  Will change  about ${number(counts.expected)} of ${number(counts.known)} whose kind was read before`] : []),
     ...(counts?.unaffected ? [`  Not needed   ${number(counts.unaffected)} older, but no new version affects them`] : []),
     ...(held ? [`  Held         ${number(held)} for you to look at`] : [])];
