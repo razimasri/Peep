@@ -590,7 +590,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
             render();
             await pool.compare(bank);
           }
-          const found = pool.takeNotes();
+          // Papers that differ hold their workers until saved: with three waiting, this turn is theirs.
+          const found = pool.differing.length >= 3 ? [] : pool.takeNotes();
           if (found.length) {
             if (await saveSame(found, planMs, planning - started)) replan = true;
             else locked = true;
@@ -621,6 +622,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         let candidate;
         let request = pending.values().next().value;
         if (request) candidate = byId.get(request.id);
+        // One already read ahead and found to differ goes first: the others like it join its save.
+        else if (!reverted) candidate = pool?.differing.map(id => byId.get(id)).find(c => c && !c.manual && !skipped.has(c.document_id));
         // A paper whose original is not in the folder (an exported library may
         // leave originals out) cannot be read again: passed over, not failed.
         while (!reverted && !candidate) {

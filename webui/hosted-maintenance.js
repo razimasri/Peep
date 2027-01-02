@@ -170,6 +170,8 @@ export function maintenancePool(width, onSaved) {
     clients, take, releaseIdle, join, readAhead, feed, settle, settleAll, compare, compared, takeNotes, saved: onSaved,
     isNoted: id => noted.has(id),
     get notes() { return noted.size; },
+    // Papers read ahead that differ, or could not be compared: each holds its worker until it is saved.
+    get differing() { return [...ahead.values()].filter(slot => slot.prepared && slot.checked).map(slot => slot.candidate.document_id); },
     // Don't keep a whole library-update window resident during a long import.
     yieldToIntake() {
       if (ahead.size >= clients.length) releaseIdle();
