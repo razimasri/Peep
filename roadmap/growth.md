@@ -4,7 +4,7 @@
 
 First [the plan](#the-plan-cost-follows-the-work-by-design) that makes Peep's cost follow the work and not the size of
 the library. Then the register it is based on: the places whose cost grows with the whole library, written 1 January 2027 from
-the code at 105da35. Change a finding's **Status** when it is fixed.
+the code at 105da35, with [a third hunt](#the-third-hunt-2-january-2027) on 2 January. Change a finding's **Status** when it is fixed.
 
 ## The plan: cost follows the work, by design
 
@@ -27,26 +27,29 @@ Read from Hosted's log and from the backup copied at 17:30. Hosted runs 0484af44
   four indexes of 16 and the one on `document_occurrence` exist.
 - **Waiting.** 59,299 documents to be read again. 1,298 were handled in the hour before; 3,000 an hour was measured earlier that day.
 - **Not as planned: planning.** It was to take under 0.1 s. On Hosted's disk the median is 0.7 s at best, one in ten took 4 to 8 s in
-  busy hours, and the longest 104 s. The cause is not known. The plan also hands over about 5,800 entries against a budget of 5,000, probably the
-  failed and held updates, which grow with their number.
+  busy hours, and the longest 104 s. **The cause is known since the third hunt** ([23](#23-a-plan-reads-the-same-things-again-after-every-save)): every plan
+  opens the library anew and reads 127 scattered places even when nothing changed, and 710 when a held or failed update changed. The about 5,800
+  entries over the budget of 5,000 are not the failed and held updates (512) but the list of folders (5,159).
 - **Over budget** ([budgets.js](../webui/budgets.js)), from the log since 01:00:
 
 | Operation | Seen | Budget | Times logged |
 | --- | --- | --- | --- |
 | `plan` | about 5,800 entries | 5,000 | 19 |
-| `prepare_private_revision_activation` (one changed paper) | 1,518 to 2,076 reads | 1,500 | 8 |
+| `prepare_private_revision_activation` (one changed paper) | 1,518 to 2,076 reads; cause in [26](#26-a-slice-of-a-new-versions-walk-rides-in-a-papers-save) and [27](#27-a-repair-meant-for-once-runs-at-every-paper-save) | 1,500 | 8 |
 | `prepare_private_append` (one new paper) | 1,693 reads | 1,500 | 1 |
 | `check_private_revision` | 3,624 reads, 351 MB | 1,500 and 120 MB | 2 |
 | `misfiled`, `namedOtherwise`, `refile` | up to 139,389 reads | – | 6; mended since ([18](#18-smaller-and-later)) |
 
-  A line is logged only the first time and when the reads double, so the times are fewer than the cases.
-- **Still open, in this order:** why planning and some saves are slow on Hosted; step 5; step 6; the old runs ([9](#9-old-runs-are-never-trimmed-and-the-list-carries-them)), which wait for
+  A line is logged only the first time in each importer process and when the reads double, so the times are fewer than the cases: the eight lines
+  are eight importer starts. The timing lines give the real share: of 2,098 changed papers saved on 2 January, 116 read more than 1,500 times
+  (median 748, nine in ten under 977, the most 5,609).
+- **Still open, in this order:** the findings of [the third hunt](#the-third-hunt-2-january-2027), of which 23 to 28 come before step 5; step 5; step 6; the old runs ([9](#9-old-runs-are-never-trimmed-and-the-list-carries-them)), which wait for
   the owner's word. Each re-read adds one.
 - **Ready to be removed:** the old overview (`catalogue-overview.js`, `overview` on the server), now that the places are filled.
   `papersWithoutOriginal` and `sourcesOf` in it may still have other uses; check first.
-- **Not looked at:** what was added since the second hunt: collections, coverage, comparing questions and held updates, the research
+- **Looked at in the third hunt:** what was added since the second: collections, coverage, comparing questions and held updates, the research
   part of Statistics, subject reports, the recordings check, and the new tables themselves (`library_count` has 106,288 rows,
-  `reading_same` 8,671, `listing_save` its limit of 10,000).
+  `reading_same` 8,671, `listing_save` its limit of 10,000). What it found is in [23 to 33](#the-third-hunt-2-january-2027).
 
 ### Why the findings keep coming
 
@@ -263,13 +266,13 @@ read again, 2,772 changed (16%; after the smaller fixes 4%), yet every one was s
 
 | Same on both, or nearly | Small | Large | Still grows | Small | Large | Ends with step |
 | --- | --- | --- | --- | --- | --- | --- |
-| Importer opens | 8 | 10 | First plan | 4 | 1,046 | 2 |
-| Reader after a save | 7 | 7 | Plan after a save | 2 | 111 | 2 |
+| Importer opens | 8 | 10 | First plan | 4 | 1,046 | 2; not ended: 77 and 964 on 2 January ([23](#23-a-plan-reads-the-same-things-again-after-every-save)) |
+| Reader after a save | 7 | 7 | Plan after a save | 2 | 111 | 2; not ended: 19 and 127 |
 | Open at the first page | 53 | 69 | Plan from the stored list (Web) | 12 | 6,827 | 2 |
 | Next page | 7 | 27 | Paper tree | 1 | 984 | 4 |
-| One question | 15 | 33 | Names and export choices | 2 | 694 | 4 |
+| One question | 15 | 33 | Names and export choices | 2 | 694 | 4; not ended: 339 and 579 ([31](#31-what-step-4-left-growing)) |
 | Files, first page | 5 | 11 | Files, only recordings | 8 | 3,293 | 4; goes over its budget now |
-| Reading points | 17 | 82 | Review queue | 41 | 567 | 4 |
+| Reading points | 17 | 82 | Review queue | 41 | 567 | 4; not ended: 558 |
 
 Preparing the save of one paper read again: 195 and 757 reads, because its rows lie further apart. A word search: 97 and 885, but the small
 library's word index was not complete. A plan's answer also holds 5,859 entries, most of them failed updates.
@@ -354,6 +357,13 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 | [21](#21-the-importers-planning-list-is-one-text) | The importer's planning list is one text | 537 million characters, 4 GB | fixed, on Hosted |
 | [22](#22-save-timings-are-not-kept) | Save timings are not kept | none | fixed, on Hosted |
 | [11](#11-the-daily-backup-copies-and-checks-everything) to [18](#18-smaller-and-later) | Backup, merge and smaller ones | see each | 3× and later |
+| [23](#23-a-plan-reads-the-same-things-again-after-every-save) | **A plan reads the same things again after every save** | none; disk time at every save | open; the cause of slow planning |
+| [24](#24-the-importers-report-carries-every-held-and-failed-update) | **The importer's report carries every held and failed update** | 1 MB for one report, then the importer is restarted without end | open; some thousands of held updates (estimated), 512 now |
+| [25](#25-an-exam-booklet-walks-every-question-paper-for-its-reference-pages) | **An exam booklet walks every question paper** | none; about 7 minutes of disk now (estimated) | open; in the exam builder |
+| [26](#26-a-slice-of-a-new-versions-walk-rides-in-a-papers-save) | A slice of a new version's walk rides in a paper's save | none; disk time | open |
+| [27](#27-a-repair-meant-for-once-runs-at-every-paper-save) | A repair meant for once runs at every paper save | none; disk time | open |
+| [28](#28-the-record-of-saves-reaches-back-18-hours-and-the-backup-is-24-old) | The record of saves reaches back 18 hours, the backup is 24 old | 10,000 saves | reached every day |
+| [29](#29-putting-waiting-papers-in-order-grows-with-the-square) to [33](#33-nobody-checks-the-statements) | Ordering, rate counts, what step 4 left, searches by name, unchecked statements | see each | 3× and later |
 
 ## 1. The importer loads the whole list at every start
 
@@ -795,6 +805,184 @@ Each grows with the library but is cheap today or rarely run.
   writes each finished line once, as `[Peep timing]`; it reads nothing from the library. Only the last 12 are in a report, so more than 12 between two reports would lose the oldest.
   First evening: 2,620 lines in 5 hours.
 
+## The third hunt, 2 January 2027
+
+At 14fababe, on the backup copied at 17:30 (43.1 GB, 89,303 documents, 423,759 questions) and on a small library exported from it the same evening
+(0610 and 0448: 0.3 GB, 438 documents, 2,607 questions, its kept tables filled by real saves). Nothing was changed in the code. Methods: the real workers with
+their reads counted statement by statement; the same work on both sizes; the plans of 416 statements as they really ran; Hosted's timing lines of 2 January
+(11,300 lines); and a reading of the code added since 1 January.
+
+*Measured* is as above. A read is 64 KB from one place, and nearly every one counted here was far from the one before it: on Hosted's disk a seek, about
+10 ms when the server does not hold the page. *Estimated* Hosted times are reads × 10 ms. *From the code* means read, not run.
+
+**The same work on two sizes** (reads; rule F). Everything not listed was the same on both or nearly.
+
+| Operation | Small | Large | Finding |
+| --- | --- | --- | --- |
+| First plan | 77 | 964 | 23 |
+| Plan after a save, nothing changed | 19 | 127 | 23 |
+| Preparing the save of one changed paper (0610_s20_qp_41) | 140 | 2,180 | 26, 27 |
+| Reference pages for an exam booklet | 8 | 42,592 | 25 |
+| Reports and thresholds: which subjects have them | 0 | 1,877 | 31 |
+| Export: what one syllabus holds (0610, 0580) | 2 | 816 and 1,265 | 31 |
+| Export choices; paper names | 4; 0 | 579; 339 | 31 |
+| Review queue | 21 | 558 | 31 |
+| Word search ("photosynthesis") | 76 | 828 | known ([Part F](#part-f-keeping-it-so)) |
+| A scheme's points and tags for one syllabus | 1 | 378 to 411 | 31 |
+| One question's tags | 19 | 240 | 31 |
+| Syllabus links, summary; file subjects; saved readings | 0 | 284; 225; 153 | 31 |
+| Open at the first page, next page, one question, its source | 53, 9, 13, 4 | 70, 27, 33, 42 | sound |
+| Files, first page; recordings only | 2; 0 | 10; 27 | sound; [18](#18-smaller-and-later) is ended |
+| Opening the paper tree; the point tree | 1; 0 | 65; 10 | sound |
+
+## 23. A plan reads the same things again after every save
+
+- **What it does.** Each plan opens the library with a new reader, which remembers nothing of the plan before. It then works out again what did not change:
+  the safety sample (a look into each of the 164 groups), six totals, the next second readings, and the newest runs of the papers it names. When a held or
+  failed update changed, it reads the whole list of them again with each one's name, path and message from three other tables. Once a minute it reads the
+  count of every folder. A folder put first is searched again, through the paths of all files.
+- **Where.** `planWork`, `readHeld`, `sampleOf`, `under` and the folder totals in [work.js:407](../webui/whiskers/work.js#L407); the new reader at
+  [library-worker.js:660](../webui/library-worker.js#L660).
+- **When.** Before every save of the importer: about 7,000 times on 2 January.
+- **Cost now** (measured on the backup). 127 reads after a save that changed nothing, all of them far apart; 19 on the small library. 710 when a held or failed
+  update changed: 583 for the 512 of them. 964 for a first plan. 120 more each minute for the 5,159 folders, which are also the "5,800 entries" of the budget line.
+  1,012 more for one folder put first, each time the list is read again. On Hosted that is the 0.7 s seen at best (127 seeks), and the 4 to 8 s of one plan in
+  ten: about one job in ten is an update held or failed. Nine readers use the same disk in busy hours, which makes each seek slower.
+- **At 10×.** The sample grows with the groups, slowly. The held and failed list and the folders grow with the library: about 6,000 and 1,200 reads, a minute
+  of disk for one plan (estimated).
+- **Design fix, within Part A.** A plan reads rows that a save already made, and nothing else:
+  the totals stand in the list's state row, which every plan reads anyway; the held and failed updates have rows of their own that hold what a person is shown,
+  lie together, and are read by the page when a person looks, not by every plan; the sample has an index of its own (five rows today); a folder's total is kept
+  for each parent folder and asked for one level at a time; the folder of a waiting paper stands in a column, so that a folder put first is an index range.
+  Budget: 20 reads for a plan after a save, on both sizes.
+- **Depends on.** Nothing; it completes step 2. **Status.** Open. Cause of "planning takes 0.7 to 8 s".
+
+## 24. The importer's report carries every held and failed update
+
+- **What it does.** The importer reports to the server every second or two. The report holds the whole list of held updates (file, key, path, options) and
+  of failures with their messages. The server refuses a report over 1 MB. The importer's page only logs that; the server then hears nothing, and restarts
+  the importer after five minutes. The new importer reads the same list and is refused again.
+- **Where.** The report in [whiskers.js:168](../webui/whiskers.js#L168); the limit at [server.mjs:494](../tools/hosted/server.mjs#L494); the restart at
+  [import-worker.mjs:167](../tools/hosted/import-worker.mjs#L167). The same lists go to every open tab every 3 s.
+- **Cost now.** 512 entries, about 0.1 to 0.2 MB a report (estimated from the plan's answer, 376 KB with the folders). *From the code*; the refusal was not provoked.
+- **Limit.** 1 MB: some 3,000 to 5,000 entries (estimated). 434 updates came to be held in two days; at 10× the limit is certain.
+- **Design fix.** The report carries the counts and nothing that grows. The lists are read by the page from the rows of 23, by the tab that shows them.
+- **Depends on.** 23. **Status.** Open.
+
+## 25. An exam booklet walks every question paper for its reference pages
+
+- **What it does.** Making a booklet asks where the periodic table and the notes for qualitative analysis of its papers are printed. The statement names
+  the papers first, but the database begins at the other end: every question paper of the library, then each one's regions.
+- **Where.** `referencePages` at [library-worker.js:346](../webui/library-worker.js#L346), asked by [exam-booklet.js:126](../webui/exam-booklet.js#L126).
+- **When.** Each booklet with a paper that has such a page.
+- **Cost now.** 42,592 reads and 2.8 GB for 12 papers (measured; 8 reads on the small library): 2.4 s where all of it is in memory, about 7 minutes on Hosted's
+  disk (estimated). The budget line says so; it is not in Hosted's log yet, so no booklet of this kind was made there today. **At 10×:** 426,000 reads, over an hour.
+- **Design fix.** Begin at the papers asked for: the same 12 rows in 0.01 s (measured, with the order of the joins fixed). The rule behind it belongs to
+  Part F: a statement that is given a list of chosen things must begin at that list, and 33 is what would have caught this one.
+- **Depends on.** Nothing. **Status.** Open. The exam builder is the first priority, so this is the most urgent of the hunt.
+
+## 26. A slice of a new version's walk rides in a paper's save
+
+- **What it does.** After a new version, every save of a paper also judges the next 500 rows of the work table. The slice is stopped by the clock, looked
+  at after each slice, so on a slow disk one slice is the least it does. Judging a paper whose newest run is from before facts were recorded reads that run's
+  whole content: all its blocks, its drawn objects and its diagnostics. 45,423 of the 65,171 documents that have been read are such (measured). The result is not
+  kept, so the next version with a scope reads them again.
+- **Where.** `updateWork` and `rowSlice` in [work.js:278](../webui/whiskers/work.js#L278); `contentFacts` at [run-state.js:101](../webui/whiskers/run-state.js#L101);
+  0.2 s given by [library-listing.js:536](../webui/library-listing.js#L536).
+- **Cost now.** Preparing the save of one paper: 2,180 reads on the backup, 1,680 of them this slice, against 140 on the small library (measured). On Hosted
+  (timing lines, 2,098 changed papers): median 748 reads a paper, nine in ten under 977, 116 over the budget of 1,500, the most 5,609; the work table's part is
+  138 at the median and up to 600. A whole walk reads about 130,000 to 150,000 times while such runs last, 25 minutes of disk spread over the saves (calculated).
+- **At 10×.** The old runs go as papers are read again, and a library of new runs does not pay this. The slice limited by the clock stays.
+- **Design fix.** Slices are limited by reads, which the reader already counts: a slice ends at its budget, whatever the disk. What is worked out from a run's
+  content is stored on its row the first time (rule 1), so no run's content is read twice.
+- **Depends on.** Nothing. **Status.** Open. Cause of "some one-paper saves pass 1,500 reads", with 27.
+
+## 27. A repair meant for once runs at every paper save
+
+- **What it does.** Every save of a paper looks through all Cambridge identities for IB papers once filed as Cambridge, and corrects them. It does so whether or not any is left.
+- **Where.** `repairIbIdentities` at [private-append.js:138](../webui/whiskers/private-append.js#L138).
+- **Cost now.** 168 reads in each save, 2 on the small library (measured). **At 10×:** about 1,700 in each save.
+- **Design fix.** Rule 5: a repair of old data goes through the library once, in slices, and the list's state says it is done. Other repairs in the same
+  file that run at each save should be looked at with it.
+- **Depends on.** Nothing. **Status.** Open.
+
+## 28. The record of saves reaches back 18 hours, and the backup is 24 old
+
+- **What it does.** `listing_save` keeps the last 10,000 saves. A reader further behind is told "not known" and takes the long way.
+- **Cost now** (measured). The backup of 1 January ended at save 1,580. The backup of 2 January, 24 hours later, holds saves 4,742 to 14,741: 13,161 saves in
+  a day, so the record reached back about 18 hours. For the last six hours before each backup the scheme of work is read from the library itself
+  ([scheme-from-backup.mjs:37](../tools/hosted/scheme-from-backup.mjs#L37)): minutes of seeking where the backup takes seconds ([20](#20-a-large-syllabus-walks-every-sections-table)).
+  A tab left open overnight asks for its Statistics facts and trees whole again. The table itself is small: 0.9 MB for 10,000 rows, 87 bytes a row.
+- **At 10×.** More readers and workers mean more saves a day, and a shorter reach.
+- **Design fix.** Rule 3 says every reader catches up, so the record must reach the slowest reader that is meant to: keep it back to the oldest backup that is kept
+  (three days: about 40,000 rows, 4 MB), trimmed by the backup and not by a count. A reader further behind than that starts slices, as rule 5 says.
+- **Depends on.** Nothing. **Status.** Open.
+
+## 29. Putting waiting papers in order grows with the square
+
+- **What it does.** When a rate of change crosses a step, the waiting papers are put in order again, 500 at a time. Each slice looks through the index of all
+  waiting papers and sorts it to find its 500. A crossing meanwhile starts it again, and while it runs the search for second readings does not go on: in the
+  backup the order stood at document 12,891 of 89,000, marked to start again, and that search at 0.
+- **Where.** `orderSlice` at [work.js:243](../webui/whiskers/work.js#L243); the turns at [work.js:299](../webui/whiskers/work.js#L299).
+- **Cost now.** 59,932 waiting papers: 120 slices of about 1 MB each; not noticeable (measured: under 0.01 s a slice on the SSD).
+  **At 10×:** 1,200 slices of 12 MB, about 230,000 reads for one pass (calculated).
+- **Design fix.** Walk the waiting rows in the order of the table itself, which needs no sorting, and let ordering and the search for second readings take turns.
+- **Depends on.** Nothing. **Status.** Open; can wait.
+
+## 30. The rates of change keep a count for every set of version steps
+
+- **What it does.** `library_count` counts re-read and changed papers under a key that spells out every version step ("glyphs 42>48, page_text 47>50, …"), about
+  400 characters. Each new version makes new keys, and none is ever removed.
+- **Cost now.** 9,822 rows and 3.9 MB after two days; 3,122 of them count one paper (measured). They are looked up by key, so reading costs nothing.
+  **Growth:** with versions, not with the library: at this pace about 0.7 GB a year (estimated).
+- **Design fix.** A short name for a set of steps, kept once in `reading_group`, and the counts of a set removed when no document is judged by it any more.
+- **The other new tables are sound** (measured): `document_work` 70,177 rows, 21 MB of facts; `document_place` 90,425; `reading_group` 164; `reading_same` 8,671, one
+  for each unchanged reading, which the shortening of old runs (9) would also trim; the other kinds of `library_count` grow with papers and syllabus years
+  and are read by their own syllabus, except those in 23 and 31.
+- **Status.** Open; can wait.
+
+## 31. What step 4 left growing
+
+Step 4 and 4b were to end these. Each still reads more on the large library (measured, both sizes above). All stay inside their budget of 15,000 reads for
+"what was chosen", so no line is logged, though most choose nothing.
+
+| What | Where | Small → large | Why | Design fix (Part B) |
+| --- | --- | --- | --- | --- |
+| Opening Examiner reports or Grade thresholds | `seriesSubjects`, [library-worker.js:608](../webui/library-worker.js#L608) | 0 → 1,877 reads, about 19 s of disk | walks every document in steps of 4,000, weekly for each browser (from the code); keeps an entry for every report in the browser, against rule 4 | `document_place` has these by kind: read the totals, and a syllabus when it is opened |
+| Export, one syllabus chosen | `exportSummary`, [library-export.js](../webui/library-export.js) | 2 → 816 and 1,265 | counts its questions by walking the index of all questions | the kept count of each paper (`library_count`, kind `paper`) |
+| Export choices | `exportChoices` | 4 → 579 | reads all 19,686 coverage totals | totals by syllabus, kept |
+| Paper names | `paperNames` | 0 → 339 | all components of all syllabuses | read for the syllabus shown |
+| Review queue | `reviewQueue` | 21 → 558 | every paper entry, then the candidates | a kept count and rows by page |
+| A scheme's points and tags; one question's tags | `topicTags`, `questionTags` | 1 → about 400; 19 → 240 | every edition and every "outside the syllabus" record is looked through; `derivation_run` has no index but its ID (3,397 rows) | index by purpose, or marks stored by question ([18](#18-smaller-and-later)) |
+| Syllabus links, summary | `syllabusLinkSummary` | 0 → 284 | every link | counts kept by edition |
+
+*From the code, not run:* a search by name in the Catalogue and in Files looks through every file name ([document-places.js:169](../webui/document-places.js#L169),
+[question-catalogue.js:101](../webui/question-catalogue.js#L101)); with a kind chosen and a rare word it fetches every document of that kind, against a limit of 2.5 s.
+One verdict on a link between syllabus points starts the points tree's counts again for every paper ([tree-counts.js:104](../webui/tree-counts.js#L104)); it goes in
+slices and the old counts stay shown, so it is work and not a wait.
+
+**Status.** Open; none is urgent today. They are the rest of step 4, to be done before step 6 builds on it.
+
+## 32. Checked in the third hunt and found sound
+
+- **New since 1 January:** collections, exam coverage and packages, comparing questions, comparing a held update, the research part of Statistics (no reads of
+  its own; deep reading stops at 20,000 questions), subject reports (one report; one syllabus, 50 years at most), the recordings check (sized by the files
+  waiting), the monitor, the plan view. *From the code.*
+- **`same-output.js`, `reading-same.js`:** one run, by its ID. **Keeping the places and the trees' counts in a save:** 99 and 5 reads (measured).
+- **The reader after a save** (8 reads), **the importer's opening** (11), **pages and questions**: the same on both sizes (measured).
+
+## 33. Nobody checks the statements
+
+- **What it does.** Of 966 statements found in the code, 298 are put together while running and cannot be read from the source (260 at the second hunt). 25 and 27
+  were among them or looked harmless: both use an index for every step and still walk the library.
+- **What the third hunt did instead.** It kept every statement the workers really ran (416 of them, through 70 operations and one save) and asked the database for
+  the plan of each with the newest backup's sizes. That, with the reads counted, found 25, 27 and the export's count in 31. Statements of merging, exporting,
+  importing a syllabus, reviewing tags, corrections and refiling did not run.
+- **Design fix, Part F.** The check belongs where the statements run: in development and in the two-sizes run, the reader notes each new statement once with
+  its plan, and one that walks a large table, or reads more on the large library than on the small, is reported like a budget line. Then a new statement is
+  checked by being used, and nobody has to hunt.
+- **Status.** Open. The scripts of this hunt (`ops3.mjs`, `plans3.mjs`, `plan3.mjs`, `save3.mjs` in `/home/node/peep-growth-check`) do it by hand until then.
+
 ## What I checked and found sound
 
 - **First page, one question, one syllabus.** The first page is 62 reads; the total comes from a stored count.
@@ -810,7 +998,7 @@ Each grows with the library but is cheap today or rarely run.
 - **Exams and the scheme of work on Hosted** read only their own papers and syllabuses.
 - **Reports, thresholds and difficulty** read what is new, or one syllabus.
 - **Syllabus directory** (68 reads) and **file subjects** (214 reads).
-- **Activity and the importer's report**: every list in it has a fixed length.
+- **Activity and the importer's report**: every list in it has a fixed length, *except* the held and failed updates, found in the third hunt ([24](#24-the-importers-report-carries-every-held-and-failed-update)).
 - **Walking `import/`** grows with the files waiting, and slows itself down above 1,000.
 - **Whole-file check** (`soundDatabase` in reconciliation.js) has no caller. The whole-table copies in
   `private-append.js` run only for old schemas.
@@ -826,10 +1014,18 @@ Each grows with the library but is cheap today or rarely run.
 - Real timings of an export, a merge, `coverage` and searches of one or two letters. How much the server
   keeps in memory between reads.
 - The debugger's internals, `report-trends.js`, `threshold-stats.js` and `statistics-demand.js` line by line.
-- 260 statements put together while running, which the query-plan check could not read.
+- 298 statements (260 at the second hunt) put together while running, which the query-plan check cannot read. The third hunt planned 416 statements as they
+  really ran instead ([33](#33-nobody-checks-the-statements)); those of merging, exporting, importing a syllabus, reviewing tags, corrections and refiling did not run and are still unchecked.
+- Saves of unchanged papers on Hosted: their first step (`setup`) rose from 1.3 s at noon on 2 January to 8 s at 17:00. Up to 5 s of it is the wait for the readers
+  to fall quiet; the log does not split the rest for these saves.
+- From the third hunt: the longest plan (104 s); whether Hosted has a folder put first (it doubles a plan, [23](#23-a-plan-reads-the-same-things-again-after-every-save)); how many rows `document_place` rereads for documents
+  without a placement; `joinWaitingSchemes` for each new question paper ([scheme-links.js:123](../webui/whiskers/scheme-links.js#L123)), a likely part of the 1,693 reads of one new paper.
 - `build-listener.sh`, `build-writer.sh`, `desktop-launch.sh` and `tools/serve.mjs`.
 
 ## Order
 
 The single fixes of 1 January are done: 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 19, 20 and 22. What remains is not fixed one by one:
 see [Order of work](#order-of-work) in the plan. **9** is approved and written, and waits for the owner's word.
+
+From the third hunt, most urgent first: **25** (an exam booklet, in the exam builder), **23** with **24** (every plan; the hard limit), **26** and **27** (every changed
+paper), **28** (every day). They are faults in steps already built, so they come before step 5. 29 to 33 can wait for their place in the plan.
