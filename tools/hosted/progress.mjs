@@ -74,7 +74,7 @@ function importFolder() {
 // Both counts once a minute while a monitor is open, in the same memory folder
 // as the report, so closing the monitor does not lose what it measured.
 const historyFile = file?.replace(/\.json$/, '-queue.jsonl');
-function measured(start, at, queue, files) {
+function measured(start, at, queue, files, more) {
   let samples = [];
   try {
     samples = readFileSync(historyFile, 'utf8').split('\n').filter(Boolean)
@@ -82,7 +82,7 @@ function measured(start, at, queue, files) {
   } catch { /* None yet. */ }
   const kept = samples.filter(sample => sample.at > at - WINDOW), last = kept.at(-1);
   if (!last || at - last.at >= SAMPLE || last.start !== start) {
-    kept.push({ start, at, left:queue, check:files });
+    kept.push({ start, at, left:queue, check:files, ...more });
     try {
       if (kept.length <= samples.length) writeFileSync(historyFile, kept.map(sample => JSON.stringify(sample) + '\n').join(''), { mode:0o600 });
       else appendFileSync(historyFile, JSON.stringify(kept.at(-1)) + '\n', { mode:0o600 });
@@ -104,6 +104,41 @@ function forecast(first, at, left) {
       : `  Finish       no date: ${change ? 'growing' : 'not getting shorter'}`];
 }
 
+// What new versions change, papers read again and maths, from the importer's own
+// plan (webui/whiskers.js). An importer from before it reported them gives none.
+const percent = share => `${Math.floor(share * 100)}%`;
+function finding(updates, samples, start, at) {
+  const { judged } = updates.progress ?? {};
+  if (judged == null) return updates.checking ? ['Finding        documents to read again', ''] : [];
+  // Measured since it last began from the start.
+  const own = samples.filter(sample => sample.start === start && sample.judged != null), begun = own.findLastIndex((sample, i) => i && sample.judged < own[i - 1].judged);
+  const from = own[Math.max(0, begun)], gone = from ? judged - from.judged : 0, time = from ? at - from.at : 0;
+  return [`Finding        ${percent(judged)} of the documents compared with the new versions`,
+    `  Finish       ${gone > 0 && time >= 2 * SAMPLE ? `about ${span((1 - judged) / gone * time / 1000)}; papers are read again after that` : 'measuring; papers are read again after that'}`, ''];
+}
+function speed(samples, start, at, updated) {
+  const from = samples.find(sample => sample.start === start && sample.updated != null && sample.at > at - 1800000), time = from ? at - from.at : 0;
+  return time < 2 * SAMPLE ? 'measuring' : `${number(Math.round((updated - from.updated) / time * 3600000))} an hour   (${number(updated - from.updated)} in the last ${span(time / 1000)})`;
+}
+function details({ progress, checking, now } = {}, output, samples, start, at) {
+  const { counts, held, judged } = progress ?? {};
+  return [`  Speed        ${speed(samples, start, at, output.updates ?? 0)}${checking && judged != null && !now ? ' · waits for Finding' : ''}`,
+    ...(counts?.known ? [`  Will change  about ${number(counts.expected)} of ${number(counts.known)} whose kind was read before`] : []),
+    ...(counts?.unaffected ? [`  Not needed   ${number(counts.unaffected)} older, but no new version affects them`] : []),
+    ...(held ? [`  Held         ${number(held)} for you to look at`] : [])];
+}
+function maths({ progress, beside } = {}, at) {
+  if (!progress?.maths) return [];
+  const { left, unsaved, off, since } = progress.maths;
+  return [`Maths check    ${off ? plain(off) : left ? `${number(left)} ${left === 1 ? 'paper' : 'papers'} left, by a worker of its own` : 'nothing waits'}${unsaved ? ` · ${number(unsaved)} read, to be saved` : ''}`,
+    ...(beside ? [`  Now          ${plain(basename(beside))}${since ? ` (${span(Math.max(0, at - since) / 1000)})` : ''}`] : []), ''];
+}
+function filling({ progress } = {}) {
+  const names = { coverage:'Catalogue', papers:'Explorer by paper', points:'Explorer by syllabus' };
+  const left = Object.entries(progress?.filled ?? {}).filter(([, share]) => share != null);
+  return left.length ? [`Counts         ${left.map(([name, share]) => `${names[name] ?? plain(name)} ${percent(share)}`).join(' · ')}   (filled between saves, for faster opening)`, ''] : [];
+}
+
 function lines() {
   let state;
   try { state = JSON.parse(readFileSync(file, 'utf8')); }
@@ -118,7 +153,7 @@ function lines() {
   // A new importer counts its re-reads again from nothing, and reports none until
   // it has; the folder's count carries on.
   const again = updates.remaining ?? 0, counted = Boolean(start && (again || (!imports.scanning && state.at - start > ENOUGH))), files = importFolder();
-  const samples = live ? measured(start, state.at, counted ? again : undefined, files?.left) : [];
+  const samples = live ? measured(start, state.at, counted ? again : undefined, files?.left, { updated:output.updates ?? 0, judged:updates.progress?.judged ?? undefined }) : [];
   const againFrom = samples.find(sample => sample.start === start && sample.left);
   // Measured from the last time many files were added, or were to be checked again.
   const counts = samples.filter(sample => sample.check != null), rise = counts.findLastIndex((sample, i) => i && sample.check > counts[i - 1].check + 500);
@@ -130,8 +165,11 @@ function lines() {
       `  Reason       ${plain(updates.problem.detail) || 'not reported'}`, ''] : []),
     `Import folder  ${files ? `${number(files.left)} files still to check   (${number(files.total)} in the folder)` : 'could not be counted'}`,
     ...(live && files ? forecast(filesFrom, state.at, files.left) : []), '',
-    `Read again     ${counted ? `${number(again)} papers` : 'not counted yet'}`,
+    ...(live ? finding(updates, samples, start, state.at) : []),
+    `Read again     ${counted ? `${number(again)} documents${updates.progress?.judged != null ? ' found so far' : ''}` : 'not counted yet'}`,
+    ...(live ? details(updates, output, samples, start, state.at) : []),
     ...(live && counted ? forecast(againFrom, state.at, again) : []), '',
+    ...(live ? [...maths(updates, state.at), ...filling(updates)] : []),
     `Since start    ${number(saved)} saves${running > 0 ? `   (${number(Math.round(saved / running * 3600000))} an hour)` : ''}`,
     `Last 5 min     ${number(recent)} saves   (${number(recent * 12)} an hour)`,
     `Last save      ${output.last == null ? 'none yet' : span(output.last + age) + ' ago'}`,

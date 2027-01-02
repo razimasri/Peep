@@ -12,7 +12,7 @@ import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
 import { beginListing, changedDocuments, changedWork, hasListing, indexQuestionBatch, listingMark, placesState, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, shownState, trackListing, withOnly, workState } from "./library-listing.js";
 import { assess, glyphAssignments, opinionInput, recordFailure, recordOpinions, scan } from "./whiskers/maintenance.js";
-import { planWork } from "./whiskers/work.js";
+import { planWork, share } from "./whiskers/work.js";
 import { placesLeft } from "./document-places.js";
 import { treesLeft } from "./tree-counts.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
@@ -667,8 +667,11 @@ const operations = {
       }
       const changed = planned.mark ? changedWork(db, planned.mark) : null;
       planned.mark = listingMark(db);
-      const left = [placesLeft(placesState(db)), treesLeft(shownState(db))];
-      return { ...planWork(db, workState(db), planned.kept, { ...options, changed }), uncounted: left.some(next => next !== null) ? left.join() : null };
+      const places = placesState(db), shown = shownState(db), left = [placesLeft(places), treesLeft(shown)];
+      // How far each of the kept counts is, for a monitor; null when it is done.
+      const filled = { coverage: left[0] === null ? null : share(db, "document", places?.next ?? 0),
+        papers: left[1] === null ? null : shown?.papers ? share(db, "paper", shown.papers.next) : 0, points: left[1] === null ? null : shown?.points ? share(db, "paper", shown.points.next) : 0 };
+      return { ...planWork(db, workState(db), planned.kept, { ...options, changed }), uncounted: left.some(next => next !== null) ? left.join() : null, filled };
     }
     finally { if (opened !== current) opened.db.close(); }
   },

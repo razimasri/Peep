@@ -12,10 +12,10 @@ export function progressFile(config) {
 export function keepProgress(file, state) {
   if (!file) return;
   const { sources, finished = [], workers, output, queue, paused, requestedPause, error, reopen } = state;
-  const part = ({ now, remaining, scanning, done, total, attentionTotal, attention } = {}) => {
+  const part = ({ now, beside, remaining, scanning, done, total, attentionTotal, attention, checking, progress } = {}) => {
     // Why library updates wait (webui/whiskers.js), and until when.
     const problem = attention?.find(({ key }) => key === 'update-issue');
-    return { now:now?.name, remaining, scanning, done, total, attentionTotal,
+    return { now:now?.name, beside:beside?.name, checking, progress, remaining, scanning, done, total, attentionTotal,
       problem:problem && { name:problem.name, detail:problem.detail?.slice(0, 500), retryAt:problem.retryAt } };
   };
   try {

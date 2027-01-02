@@ -39,6 +39,8 @@ const DUE = 1, AGAIN = 2;
 
 export const hasWork = (db) => hasTable(db, "document_work");
 // Whether every row is judged by these versions.
+// How far slices that go on after this ID of a table are, from 0 to 1; null when they are done.
+export const share = (db, table, next) => next == null ? null : Math.min(1, next / Math.max(1, rows(db, `SELECT max(id) AS last FROM ${table}`)[0].last ?? 0));
 export const judgedAll = (db, state) => sameKey(state.key, keyNow(db)) && state.next === null;
 
 // --- Rows ---
@@ -383,16 +385,18 @@ const readHeld = (db) => rows(db, `SELECT w.document_id,w.held,w.rank,json_extra
 // updates pass over. folders: how many documents wait in each folder and its
 // parents; absent when they were given within the last minute.
 // checking: how far the rows are not judged yet, so that there may be more.
+// judged: the share of the documents that are, null once all are.
 // unchecked: second readings are still being looked for. begun: the rows exist.
 export function planWork(db, state, kept, { requested = [], attempts = {}, priority = [], viewed = [], approved = [], skipped = [], aside = [],
   limit = 60, opinions = false, changed = null } = {}) {
   const asked = [...assess(db, { documents: requested }).values()].map((item) => candidateOf(item, { failure: "", manual: true }));
-  if (!state || !hasWork(db)) return { reverted: "", candidates: asked, waiting: 0, failures: [], held: [], checking: true, unchecked: false, begun: false };
+  if (!state || !hasWork(db)) return { reverted: "", candidates: asked, waiting: 0, failures: [], held: [], checking: true, judged: 0, unchecked: false, begun: false };
   const checking = !judgedAll(db, state), key = JSON.stringify(state.key);
   if (kept.key !== key) Object.assign(kept, { key, items: new Map(), steps: new Map(), prefixes: new Map(), held: undefined });
   if (!changed) { kept.items.clear(); kept.steps.clear(); }
   for (const id of changed ?? []) kept.items.delete(id);
   const turn = state.turn;
+  const judged = !checking ? null : sameKey(state.key, keyNow(db)) ? share(db, "document", state.next) : 0;
   const ids = aside.length ? rows(db, `SELECT d.id FROM local_file f JOIN document d ON d.file_id=f.id WHERE f.sha256 IN (${quoted(aside)})`, aside).map(({ id }) => id) : [];
   const passed = new Set([...skipped, ...ids]), byHand = new Set(requested), keys = new Set(approved);
   if (!kept.held || kept.held.turn !== turn || !changed) kept.held = { turn, rows: readHeld(db) };
@@ -443,7 +447,7 @@ export function planWork(db, state, kept, { requested = [], attempts = {}, prior
     failures: others.filter(({ held }) => held === DUE).map(({ document_id, name, message }) => ({ document_id, name, message })),
     // path and options let a person compare the update first (held-compare.js).
     held: others.filter(({ key }) => key).map(({ document_id, file, key, path, options }) => ({ document_id, file, key, path, options })),
-    folders, checking, unchecked: !checking && state.check !== null, begun: true, ...(opinions && { opinions: secondReadings(db, opinions) }) };
+    folders, checking, judged, unchecked: !checking && state.check !== null, begun: true, ...(opinions && { opinions: secondReadings(db, opinions) }) };
 }
 function itemsOf(db, kept, ids) {
   const found = new Map(ids.filter((id) => kept.has(id)).map((id) => [id, kept.get(id)])), missing = ids.filter((id) => !kept.has(id));

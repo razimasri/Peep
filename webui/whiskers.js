@@ -90,6 +90,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   // uncounted: how far the documents' places are filled (document-places.js), null when
   // they all are; a save that got no further is not repeated.
   let checking = false, unchecked = false, begun = false, unbegun = 0, uncounted = null, countedFrom;
+  // How far the last plan found these to be (work.js planWork, library-worker.js plan).
+  let judged = null, filled;
   // The maths second opinion (whiskers/second-opinion.js): one paper at a time, in
   // a worker of its own beside updates and imports (readMaths), and saved several
   // papers together between their saves. reading: the paper being read, for Activity.
@@ -156,6 +158,9 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       remaining: reverted ? 0 : automaticLeft() - candidates.filter(c => c.automatic && requested.has(c.document_id) &&
         !skipped.has(c.document_id)).length,
       attention, attentionTotal: attention.length, approved: approved.length, held,
+      // For a monitor (tools/hosted/progress.mjs).
+      progress: planned ? { judged, filled, counts: counts && { expected: counts.expected, known: counts.known, unaffected: counts.unaffected }, held: held.length,
+        maths: { left: opinionsLeft(), unsaved: unsavedOpinions.length, off: opinionOff, since: reading?.since } } : undefined,
       checking: running && !planned || checking, blocked: stalled || !!blockedBy,
       status: blockedBy || (stalled ? 'Library updates are waiting after a problem. See Needs attention.' : reverted ? `Automatic updates are off because ${reverted} was reverted.`
         : approved.length ? `Approved updates waiting: ${approved.length.toLocaleString()}.`
@@ -340,7 +345,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
     counts = result.counts;
     opinions = result.opinions ?? { candidates: [], remaining: 0 };
     planKey = ids.length ? undefined : signature();
-    ({ waiting, failures, held: heldUpdates, checking, unchecked, begun, uncounted } = result);
+    ({ waiting, failures, held: heldUpdates, checking, unchecked, begun, uncounted, judged, filled } = result);
     if (result.folders) setUpdateFolders(result.folders);
     return result.candidates;
   }
@@ -416,7 +421,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
   }
   // Returns how long to wait before the next paper.
   async function readOpinion(library, candidate) {
-    const job = reading = { id: candidate.document_id, name: candidate.name, note: 'Reading the maths a second time', skipped: false,
+    const job = reading = { id: candidate.document_id, name: candidate.name, note: 'Reading the maths a second time', since: Date.now(), skipped: false,
       skip() { job.skipped = true; opinionsSkipped.add(candidate.run_id); render(); } };
     const ended = () => bank !== library || paused || switchSuspended || mustReopen || job.skipped;
     let watch;
@@ -763,6 +768,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
       unsavedOpinions.length = 0; opinionsDone.clear(); opinionsSkipped.clear(); opinionTries.clear();
       checking = unchecked = false;
       uncounted = null;
+      judged = null;
+      filled = undefined;
       countedFrom = undefined;
       render(); schedule(0);
     },
