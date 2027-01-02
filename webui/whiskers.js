@@ -380,7 +380,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         pool.saved();
         updated({ key: 'update:' + candidate.document_id, name: candidate.name, note: SAME_NOTE });
       }
-      detail({ papers: kept.size, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed` });
+      detail({ papers: kept.size, waiting: pool.differing.length, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed` });
     } catch (error) {
       if (unknownSave(error)) throw error;
       if (!(libraryBusy(error) || error.cause?.name === 'LibraryChanged')) throw error;

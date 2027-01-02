@@ -99,9 +99,9 @@ export function maintenancePool(width, onSaved) {
   // while nothing is being saved: a save under a comparison would end it. Not for
   // what a person approved or what was held before: those get their own look.
   const compared = { same: 0, differs: 0, failed: 0, error: "" };
+  const comparable = candidate => candidate.kind !== "mark_scheme" && candidate.automatic && !candidate.approved && !candidate.heldBefore;
   async function compare(bank) {
-    const waiting = [...ahead.values()].filter(({ prepared, checked, candidate }) => prepared && !checked &&
-      candidate.kind !== "mark_scheme" && candidate.automatic && !candidate.approved && !candidate.heldBefore);
+    const waiting = [...ahead.values()].filter(({ prepared, checked, candidate }) => prepared && !checked && comparable(candidate));
     if (!waiting.length) return;
     const library = await bank.dbHandle.getFile();
     await Promise.all(waiting.map(async slot => {
@@ -178,7 +178,8 @@ export function maintenancePool(width, onSaved) {
     get notes() { return noted.size; },
     // Papers read ahead that differ, or could not be compared: each holds its worker until it is saved.
     // So does one whose reading ahead failed: its save reads it again and says why.
-    get differing() { return [...ahead.values()].filter(slot => slot.prepared ? slot.checked : slot.done).map(slot => slot.candidate.document_id); },
+    // And one that is not compared ahead (a mark scheme, a paper held before): only a save takes it.
+    get differing() { return [...ahead.values()].filter(slot => slot.prepared ? slot.checked || !comparable(slot.candidate) : slot.done).map(slot => slot.candidate.document_id); },
     // Don't keep a whole library-update window resident during a long import.
     yieldToIntake() {
       if (ahead.size >= clients.length) releaseIdle();
