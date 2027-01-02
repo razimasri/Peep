@@ -178,7 +178,8 @@ Half the library, **21 of 41.6 GB, is 233,470 figures that never change once sav
 ### Part E. Reading again has a fixed speed
 
 Re-reading is the largest work of all, and no index makes it smaller. Hosted managed about 1,000 papers an hour at its best
-on 1 January. A version that affects every question paper takes about 1½ days now, and about **16 days at 10×**.
+on 1 January and holds about 3,000 since 2 January (measured over 20 and 29 minutes: 3,020 and 2,900). All 66,700 waiting
+documents take about a day now, and about **9 days at 10×** (calculated).
 
 - Papers already wait for the newest version only, so several versions cost one reading. That stays.
 - What grows is how long an unused paper waits, not the load. Papers in use still come first, and re-reading is never paused.
@@ -197,6 +198,12 @@ read again, 2,772 changed (16%; after the smaller fixes 4%), yet every one was s
    [the rule](../schema/extraction-versioning.md#the-same-output)). On a small library an unchanged paper took about 1 s with its
    reading and wrote 0.1 to 0.4 MB. On Hosted the workers that read ahead also compare, older runs included, and the notes of
    all they found unchanged go into one save; only papers that differ are saved one after another.
+   Since 2 January each reader compares its own paper and is given the next at once, a saver takes whatever notes wait, and
+   there are as many readers as the machine has free cores (nine on Hosted). The readers now set the speed: full saves are
+   about 6% of the time (about 7.5 s for a changed paper), and a save of notes has a fixed step of about 3.4 s for the list
+   of waiting work. The log names every step of a save with what it read.
+   **Held until after the exam builder** (your decision, 2 January): storing only the questions that changed (branch
+   `carried-questions`). It measured about 20% less written for a changed paper and next to no time; it wants a wider check first.
 2. **A new version never stops the work** (built): the check of new versions takes turns with re-reading what is already known to wait.
 3. **Fixes do not start the work again**: a waiting paper is read once by the newest versions; likely changes and papers in use first. Mostly so already.
    The same for files left in `import/`: one that failed is tried again when a component that reads its kind has changed
@@ -268,6 +275,7 @@ stays in use. The last slice switches over. Going back loses nothing: all of it 
 | **2** | The rule in AGENTS.md, so that every session keeps to it | Yes |
 | **3** | Second readings run in a worker of their own beside updates, instead of waiting for an empty queue (first decided as one turn in ten) | Yes |
 | **4** | Web (17): the browser copies the whole file at each save, and no design of ours can change that. Say openly that Web is for libraries up to about 5 GB, and larger ones need Hosted | Yes |
+| **5** | Store only the questions a re-read changed (branch `carried-questions`) | Held until after the exam builder |
 
 ## The register
 
@@ -537,6 +545,9 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 - **Depends on.** The list change: the reader's version. The trimming: your decision, since
   run records are provenance. **Status.** The list now names only the newest run.
   The shortening is approved and written, and waits until the new list has run well on Hosted for a few days ([design](list-in-pieces.md)).
+  Found on 2 January: in a small library 98% of all diagnostics were the shapes of printed barcodes, about 350 KB in each
+  run of a question paper of 2024–2025 (23 of 367 runs). From glyphs 50 a run only counts them (612 bytes for the same paper).
+  Runs already stored keep their lists until the shortening.
 
 ## 10. Work repeated at every importer start
 
