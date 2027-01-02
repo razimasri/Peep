@@ -61,7 +61,9 @@ Each schema 2 entry keeps the schema 1 fields (`printed_label`,
 `printed_total`, `maximum_origin` and `diagnostics`. Regions are unrotated PDF
 points with zero-based pages, as for question regions. `maximum_marks` comes
 only from a printed total, a single allocation, or (sciences) the sum of uncoded
-per-point scalars, flagged `maximum_origin=sum_of_scalar_points`. Coded M/A/B
+per-point scalars, flagged `maximum_origin=sum_of_scalar_points`, or the part's share
+of a mark printed under a table of several parts, where their points add up to it
+(`maximum_origin=points_of_group_total`). Coded M/A/B
 allocations are never summed. Document `levels[]` hold `heading`, `scope`
 (question labels parsed from "Question 1(a)", "Questions 2, 3 and 4"), and
 bands (`level`, `min`, `max`, `descriptor`, `regions`); tables continued onto

@@ -27,7 +27,7 @@ export const components = Object.freeze({
   ib_written_layout: { version: 39, dependencies: ["page_text", "written_layout"] },
   examiner_report_layout: { version: 1, dependencies: ["page_text"] },
   mcq_chart: { version: 74, dependencies: ["mcq_layout"] },
-  scheme_layout: { version: 16, dependencies: ["page_text"] },
+  scheme_layout: { version: 17, dependencies: ["page_text"] },
   scheme_notation: { version: 22, dependencies: ["scheme_layout", "written_notation"] },
   intent_cues: { version: 1, dependencies: ["written_notation"] },
   written_chart: { version: 52, dependencies: ["written_artwork"] },

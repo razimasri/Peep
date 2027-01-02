@@ -13567,3 +13567,20 @@ The owner's texts are in `/home/node/peep-line-check/answers.json`.
   line with a bracket by position, and the "l" of a ligature stands a hair after the next letter. It
   passed over lines with a private code. The fault is older ("confil ct", "difef rence") and waits for
   the maths session. So do Ω and other Greek letters without a code.
+
+### A scheme's table with a part to each row (scheme_layout 17)
+
+- **Symptom:** 0654 s13 P62 Q3, w13 P52 and P53 Q3: the scheme of every part stood as one table on the
+  question, and the parts had none.
+- **Cause:** the outline reader (scheme-outline.js) gave a table to the part it stands in, whole. Labels
+  were read only outside tables, or in a table's first cell.
+- **Rule (`partRows`):** rows that start with part labels running on from the last part are those parts'
+  own, each under the table's headings. Marks: the row's last cell ("[max 2]"); or the mark printed
+  under the table ("[6]"), shared out by the points (";") only where these add up to it
+  (`maximum_origin=points_of_group_total`), else left open. "Total [5]" in the last row is the question's.
+  A table whose headings hold a label is left whole.
+- **Also:** marking tables of 9702 Paper 5 whose label or mark column has no heading are read as such.
+- **Checked:** the 62 stored schemes with such rows, all read again, and 40 others. Changed for the better:
+  5 of 0653 and 0654, 8 of 9702, 24 of 9716, 2 of 9717, 2 of 9719; the other schemes read as before.
+  One of each kind compared with print.
+- **Left:** 9719 w16 P22 and P23 print "[1]" under the answer inside its cell: the parts have no maximum.

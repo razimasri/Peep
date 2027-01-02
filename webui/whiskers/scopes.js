@@ -131,6 +131,8 @@ export const SCOPES = Object.freeze({
     14: { affects: "all", why: "A part's row begins at the rule above its label, in any ruled scheme. Only mark schemes have this component." },
     15: { affects: "all", why: "A range of parts can label any scheme's entry; older runs keep only its first part. Only mark schemes have this component." },
     16: { affects: "all", why: "A label in two pieces, parts lettered otherwise than the paper's, or a line in the page's margin can stand in any scheme; older runs do not store them. Only mark schemes have this component." },
+    17: { affects: [{ role: ["mark_scheme"], board: ["Cambridge"], year: [2002, 2016] }, { role: ["mark_scheme"], board: ["Cambridge"], series: ["y"] }],
+      why: "Tables with a part to each row in the unruled outlines alone (scheme-outline.js), which Cambridge printed until 2016 and in specimens. Which of them hold such a table is not stored." },
   },
   figure_capture: { 5: printedInk,
     6: { affects: [{ role: question, figures: true }, { role: question, year: [2026, 2026] }],

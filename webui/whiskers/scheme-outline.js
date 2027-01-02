@@ -223,7 +223,10 @@ const within = (items, box) => items.filter((item) => { const x = (item.box[0] +
 // "Part | Mark | Expected Answer | Additional Guidance"), or null.
 function gridColumns(table) {
   const names = [["part", /^(?:Part|Question)$/i], ["marks", /^Marks?$/i], ["answer", /^(?:Expected )?Answers?$|^Marking points?$|^Indicative material$/i], ["guidance", /^(?:Additional |Extra )?(?:Guidance|Information|Comments?|Notes?)$/i]];
-  const columns = table.rows[0].map((cell) => ({ box: cell, name: names.find(([, pattern]) => pattern.test(fragmentText(within(table.items, cell))))?.[0] }));
+  const columns = table.rows[0].map((cell) => { const text = fragmentText(within(table.items, cell)).trim(); return { box: cell, text, name: names.find(([, pattern]) => pattern.test(text))?.[0] }; });
+  // (The columns of labels and marks may have no heading.)
+  if (columns.slice(2).every((column) => column.name) && columns[2]?.name === "answer")
+    for (const [at, name] of ["part", "marks"].entries()) if (!columns[at].text) columns[at].name = name;
   return columns.every((column) => column.name) && ["part", "marks", "answer"].every((name) => columns.some((column) => column.name === name)) ? columns.map(({ name, box }) => ({ name, left: box[0], right: box[2] })) : null;
 }
 
@@ -277,7 +280,7 @@ export function readSchemeOutline(source, layout) {
 
   // Among bold labels, one not in bold counts where it stands in their columns
   // and is the next in order.
-  const numerals = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+  const letters = [..."abcdefghijklmnopqrstuvwxyz"], numerals = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
   const expected = (text, x, parts) => {
     const token = text.match(/[a-z]+/)[0], after = parts.at(-1)?.token;
     if (!columns.some((column) => Math.abs(column - x) < 3)) return false;
@@ -330,7 +333,7 @@ export function readSchemeOutline(source, layout) {
   };
 
   // The body as a run of blocks under their labels.
-  let current = null, grid = null, closed = false;
+  let current = null, grid = null, closed = false, split = null;
   const open = (label, page) => {
     const same = entries.find((entry) => entry.label === label);
     current = { label, page, rows: [], labelItems: [], totals: [], again: Boolean(same) };
@@ -344,6 +347,8 @@ export function readSchemeOutline(source, layout) {
     const blocks = [...rows.map((row) => ({ row, y: row.base })), ...tables.map((table) => ({ table, y: (starts(table) ?? table.box[1] - 0.2) + 0.1 }))].sort((a, b) => a.y - b.y);
     for (const { row, table } of blocks) {
       if (table) {
+        const between = split;
+        split = null;
         const columns = gridColumns(table) ?? (grid && table.rows.some((cells) => cells.length === grid.length && cells.every((cell, at) => Math.abs(cell[0] - grid[at].left) < 8)) ? grid : null);
         if (columns) {
           if (root === null) return null;
@@ -355,6 +360,7 @@ export function readSchemeOutline(source, layout) {
         // The whole scheme is a ruled grid: not this reader's.
         if (table.rows.filter((cells) => /^\d{1,2}\s*(?:\([a-z]+\)\s*)*$/.test(fragmentText(within(table.items, cells[0])).replace(/\n/g, " ")) && cells.length > 1).length &&
             table.rows.some((cells) => cells.length > 1 && markPattern.test(fragmentText(within(table.items, cells.at(-1))).replace(/\n/g, " ")))) return null;
+        if (root !== null && (split = partRows(table, index, sheet, main, between))) continue;
         const first = table.rows[0][0], own = within(table.items, first), text = fragmentText(own).replace(/\n/g, " ").trim();
         // (A table whose first cell is the part's own label.)
         if (labelRun.test(text) && own.every((item) => !boldLabels || item.bold)) {
@@ -365,6 +371,8 @@ export function readSchemeOutline(source, layout) {
         continue;
       }
       const marks = rowMarks(row, sheet, main), text = fragmentText(row.items).replace(/\n/g, " ");
+      // The mark under a table of several parts is theirs together.
+      if (split && !split.marks && marks?.printed && !marks.code && !row.items.length) { shareMarks(split, marks); continue; }
       if (!marks && totalPattern.test(text) && /total/i.test(text)) {
         const last = current ?? entries.at(-1);
         if (last) { last.question_total = { value: Number(text.match(totalPattern)[1]), text }; last.totalItems = row.items; closed = true; }
@@ -390,6 +398,77 @@ export function readSchemeOutline(source, layout) {
       if (!current || (closed && !found)) { if (!marks) continue; if (!current) continue; }
       current.rows.push({ page: index, items: [...row.items, ...(row.wings ?? [])], built: Boolean(row.wings), marks, top: row.top, bottom: row.bottom, base: row.base, main });
     }
+  }
+
+  // A table with a part to each row ("(a) 3 drops of universal indicator are
+  // added | purple | red/pink | [max 2]"): each part takes its own rows under
+  // the column headings. Null where the labels do not run on from the last part.
+  function partRows(table, index, sheet, main, before) {
+    const [header] = table.rows, was = { root, letter, roman };
+    if (header.length < 2) return null;
+    const columnOf = (cell) => header.findLastIndex((other) => other[0] <= cell[0] + 3);
+    const starts = [];
+    for (const [at, cells] of table.rows.entries()) {
+      if (columnOf(cells[0]) !== 0) continue;
+      const own = within(table.items, cells[0]).sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0]), top = own.filter((item) => item.box[3] - own[0].box[3] < 0.4 * main).sort((a, b) => a.box[0] - b.box[0]);
+      if (!own.length || !labelRun.test(top[0].text.trim())) continue;
+      const last = { letter, roman }, found = labelOf({ items: top }, sheet, main), next = (token, from, list) => token === (from === null ? list[0] : list[list.indexOf(from) + 1]);
+      // (The first may be any part after the last one read.)
+      const follows = found?.label && !found.label.includes(",") && (letter !== last.letter ? next(letter, last.letter, letters) && (roman === null || roman === "i") : next(roman, last.roman, numerals));
+      if (!follows) { ({ root, letter, roman } = was); return null; }
+      starts.push({ at, label: found.label, taken: found.taken });
+    }
+    if (starts.length < 2 || !starts[0].at) { ({ root, letter, roman } = was); return null; }
+    const heading = table.rows.slice(0, starts[0].at), headed = table.items.filter((item) => heading.some((cells) => cells.some((cell) => within([item], cell).length)));
+    if (headed.some((item) => labelRun.test(item.text.trim()))) { ({ root, letter, roman } = was); return null; }
+    // A last column that holds the parts' marks.
+    const markColumn = header.length - 1, marksOf = (cells) => {
+      const items = cells.filter((cell) => columnOf(cell) === markColumn).flatMap((cell) => within(table.items, cell)), text = fragmentText(items).replace(/\n/g, " ").trim(), printed = text.match(markPattern)?.[3];
+      return printed ? { code: null, printed: { text: printed, value: Number(printed.match(/\d+/)[0]), cap: /max|any/i.test(printed) }, text, items } : null;
+    };
+    const marked = starts.every(({ at }) => marksOf(table.rows[at])), made = [];
+    const width = marked && /^(?:M(?:ar)?ks?|Mrks?|)$/i.test(fragmentText(within(table.items, header[markColumn])).trim()) ? markColumn : header.length;
+    // The line over the table ("Table 3.1") goes with its first part.
+    const caption = current?.rows.length && !current.rows.at(-1).marks && !current.rows.at(-1).table && current.rows.at(-1).page === index && /^\s*Table\s+\d/.test(fragmentText(current.rows.at(-1).items)) &&
+      table.box[1] - current.rows.at(-1).bottom < 2 * main ? current.rows.pop() : null;
+    // "Total: [5]" in the table's last row is the question's.
+    const close = table.rows.findIndex((cells, at) => at > starts.at(-1).at && cells.some((cell) => /^Total\s*:?$/i.test(fragmentText(within(table.items, cell)).trim()))), end = close < 0 ? table.rows.length : close;
+    for (const [at, start] of starts.entries()) {
+      const rows = table.rows.slice(start.at, starts[at + 1]?.at ?? end), marks = marked ? marksOf(rows[0]) : null;
+      const left = new Set([...start.taken, ...(marks?.items ?? [])]), items = table.items.filter((item) => !left.has(item) && !headed.includes(item) && rows.some((cells) => cells.some((cell) => within([item], cell).length)));
+      const entry = open(start.label, index);
+      entry.labelItems.push(...start.taken);
+      if (!at && caption) entry.rows.push(caption);
+      entry.rows.push({ page: index, table: { ...table, items: [...headed, ...items], rows: [...heading.map((cells) => cells.filter((cell) => columnOf(cell) < width)), ...levelRows(rows, items, header, width, columnOf)] },
+        items: at ? items : [...headed, ...items], marks, top: Math.min(...rows.flat().map((cell) => cell[1])), bottom: Math.max(...rows.flat().map((cell) => cell[3])), main });
+      made.push(entry);
+    }
+    if (close >= 0) {
+      const items = table.rows.slice(close).flatMap((cells) => cells.flatMap((cell) => within(table.items, cell))), text = fragmentText(items).replace(/\n/g, " "), value = text.match(/[[(]\s*(\d{1,3})\s*[\])]/)?.[1];
+      made.at(-1).totalItems = items;
+      if (value) made.at(-1).question_total = { value: Number(value), text };
+    }
+    return { entries: made, marks: marked };
+  }
+  // Cells of one printed row that start at different heights (a shaded cell has
+  // a box of its own) stand side by side again, one for each column.
+  function levelRows(rows, items, header, width, columnOf) {
+    const levels = [];
+    for (const cell of rows.flat().filter((cell) => within(items, cell).length)) {
+      const column = columnOf(cell), level = levels.at(-1);
+      if (level && !level[column]) level[column] = cell; else levels.push(Object.assign([], { [column]: cell }));
+    }
+    return levels.map((level) => {
+      const top = Math.min(...level.filter(Boolean).map((cell) => cell[1]));
+      return header.slice(0, width).map((cell, at) => level[at] ?? [cell[0], top, cell[2], top]);
+    });
+  }
+  // "[6]" under three parts: a point ends in ";", and where the points add up
+  // to the mark each part has its own.
+  function shareMarks({ entries: made }, marks) {
+    const counts = made.map((entry) => entry.rows.reduce((sum, row) => sum + (fragmentText(row.items).match(/;/g)?.length ?? 0), 0)), whole = counts.reduce((sum, count) => sum + count, 0) === marks.printed.value && counts.every(Boolean);
+    for (const [at, entry] of made.entries()) entry.shared = { ...marks.printed, own: whole ? counts[at] : null };
+    made.at(-1).totalItems = [...(made.at(-1).totalItems ?? []), ...marks.items];
   }
 
   // A ruled marking table's rows, as entries whose points stand one to a row.
@@ -531,6 +610,10 @@ export function readSchemeOutline(source, layout) {
       if (totals.length === 1) total = maximum;
     } else if (values.length === 1 && values[0].value != null) { maximum = values[0].value; origin = "single_allocation"; }
     else if (values.length > 1) { maximum = sum; origin = "sum_of_scalar_points"; diagnostics.push({ kind: "scalar_points_sum", value: sum }); }
+    if (entry.shared && maximum === null) {
+      diagnostics.push({ kind: "group_total", value: entry.shared.value, text: entry.shared.text });
+      if (entry.shared.own) { maximum = entry.shared.own; origin = "points_of_group_total"; }
+    }
     if (kept.filter((other) => other.label === entry.label).length > 1) diagnostics.push({ kind: "repeated_label" });
     if (!built.some((point) => point.allocation.length)) diagnostics.push({ kind: "no_allocation" });
     const regions = (items) => [...new Set(items.map((item) => item.page))].flatMap((index) => regionsOf(items.filter((item) => item.page === index), index));
