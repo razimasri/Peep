@@ -1,6 +1,6 @@
 ﻿import { hostedViewTiming } from "./hosted-view-timing.js";
-import { createQuestionIndex, hasChildren, hierarchies, paperScope, scopeKey } from "./question-hierarchy.js";
-import { POINTS, createPointIndex, isPointScope, ticksOf } from "./question-points.js";
+import { createQuestionIndex, hasChildren, hierarchies, openSyllabuses, paperScope, scopeKey } from "./question-hierarchy.js";
+import { POINTS, createPointIndex, isPointScope, openPoints, ticksOf } from "./question-points.js";
 import { showStatistics } from "./question-statistics-view.js";
 import { createFilterBar } from "./question-filter-bar.js";
 import { FILTERS, PLAN_FILTERS, canPageFilters, countOptions, filterById, filterDomains, isActive, matcher, validFilters } from "./question-filters.js";
@@ -123,11 +123,15 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
   // Over one page of a large library the tree is drawn from a list of its
   // papers (pagedTree), each standing for its questions; the server or worker
   // finds the questions of the branch selected, a page at a time.
-  let treeReading, treeReady = false, treePapers;
+  // It opens with totals; the papers of a syllabus, and the points of an edition,
+  // are read when a branch or the scope needs them (wantedCodes, wantedPoints).
+  let treeReading, treeReady = false, treePapers, treeOpened, revealTree = false;
+  const wantedCodes = () => byPoints() ? [] : openSyllabuses(state.expanded[state.grouping], state.scope);
+  const codesRead = (codes) => treeReady && (!treeOpened || codes.every((code) => treeOpened.has(code)));
   const samePlace = (left, right) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
   // A page of syllabus points is asked for by its questions, once their tags are read.
   const branch = () => state.entireBank ? undefined : placeOf(state.scope) ??
-    (isPointScope(state.scope) && tagged ? { questions: points.members(state.scope).map((ordinal) => tagged[ordinal].id) } : undefined);
+    (isPointScope(state.scope) && pointsRead([], state.scope) ? { questions: points.members(state.scope).map((ordinal) => tagged[ordinal].id) } : undefined);
   // With a paper of a scheme open, over one page of the library: the questions a
   // scheme can say anything of (setOwn), each with its plan. To every other question
   // the scheme filters apply alike. Where they rule those out, the list is drawn
@@ -201,60 +205,86 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     return found;
   }
   // Over one page of the library: the tagged questions, by ID, which the points are drawn from.
-  let tagged = null, pointsReading;
+  let tagged = null, pointsReading, revealPoints = false, listWaits = false;
+  const wantedPoints = () => openPoints(byPoints() ? state.expanded[POINTS] : [], state.scope);
+  // Whether the points these branches and this scope need are held.
+  function pointsRead(expanded, scope) {
+    if (!tagged || !tagData?.counts) return Boolean(tagged);
+    const { editions, stretch, points: ids } = openPoints(expanded, scope), known = new Set(tagData.counts.map(([id]) => id));
+    const held = new Set(tagData.points.map(([id]) => id)), asked = new Set(pointsAsked);
+    return editions.every((id) => !known.has(id) || tagData.opened.includes(id)) && stretch.every((id) => !known.has(id) || tagData.stretched.includes(id)) &&
+      ids.every((id) => held.has(id) || asked.has(id));
+  }
+  // A list of syllabus points waits until they are read.
+  const pointsWait = () => Boolean(windowPage && pagedPoints) && !state.entireBank && isPointScope(state.scope) && !pointsRead([], state.scope);
+  // Ticked points asked for: one no longer in the library is not asked for again.
+  let pointsAsked = [];
   function readPagedPoints() {
-    const reading = pagedPoints();
+    const wanted = wantedPoints(), reading = pagedPoints(wanted);
     if (reading === pointsReading) return;
     pointsReading = reading;
-    const status = $("paged-tree-status");
-    if (!tagged) status.textContent = "Reading the syllabus points…";
+    const status = $("paged-tree-status"), opening = !tagged || !pointsRead(byPoints() ? state.expanded[POINTS] : [], state.scope);
+    if (opening) status.textContent = "Reading the syllabus points…";
     reading.then((data) => {
       if (pointsReading !== reading || !windowPage) return;
       const first = !tagged;
       status.textContent = "";
       // The same object: the saves since changed none of it, and it is drawn.
+      pointsAsked = wanted.points;
       if (!first && data === tagData) return;
       [tagData, tagKey] = [data, ""];
       tagged = [...new Set((data?.tags ?? []).map(([id]) => id))].sort((a, b) => a - b).map((id) => ({ id, key: `saved:${id}` }));
       indexPoints();
       if (!byPoints() && !isPointScope(state.scope)) return;
       renderBreadcrumbs();
-      renderTree(selectedPath(first), { reveal: first });
-      relist();
+      const reveal = first || revealPoints;
+      revealPoints = false;
+      renderTree(selectedPath(reveal), { reveal });
+      if (local() || listWaits || !pageAsked()) relist();
     }, (error) => {
       if (pointsReading !== reading) return;
       pointsReading = undefined;
       status.textContent = `Could not read the syllabus points. ${error.message} `;
       status.append(button("Try again", readPagedPoints));
+      if (pointsWait()) $("question-count").textContent = "These questions could not be read.";
     });
   }
-  function readPagedTree() {
-    const reading = pagedTree();
+  // codes: syllabuses whose papers are wanted besides those the tree shows.
+  function readPagedTree(codes = []) {
+    const wanted = [...wantedCodes(), ...codes], reading = pagedTree(wanted);
     if (reading === treeReading) return;
     treeReading = reading;
     const status = $("paged-tree-status");
-    status.textContent = treeReady ? "" : "Reading the papers…";
-    reading.then((papers) => {
+    status.textContent = codesRead(wanted) ? "" : "Reading the papers…";
+    reading.then((read) => {
       if (treeReading !== reading || !windowPage) return;
       const first = !treeReady;
       status.textContent = "";
-      if (!first && papers === treePapers) return;
-      [treeReady, treePapers] = [true, papers];
-      model = createQuestionIndex(papers);
+      if (!first && read === treePapers) return;
+      [treeReady, treePapers, treeOpened] = [true, read, read.opened];
+      model = createQuestionIndex(read.papers);
       renderBreadcrumbs();
-      renderTree(selectedPath(first), { reveal: first });
+      const reveal = first || revealTree;
+      revealTree = false;
+      renderTree(selectedPath(reveal), { reveal });
       treeChanged?.();
     }, (error) => {
       if (treeReading !== reading) return;
       treeReading = undefined;
       status.textContent = `Could not read the papers. ${error.message} `;
-      status.append(button("Try again", readPagedTree));
+      status.append(button("Try again", () => readPagedTree(codes)));
     });
+  }
+  // After drawing the tree: what it shows opened but has not been read.
+  function readUnread(reveal) {
+    if (!windowPage) return;
+    if (pagedPoints && tagged && !pointsRead(byPoints() ? state.expanded[POINTS] : [], state.scope)) { revealPoints ||= reveal; readPagedPoints(); }
+    if (pagedTree && treeReady && !codesRead(wantedCodes())) { revealTree ||= reveal; readPagedTree(); }
   }
   // A paper of the paged tree counts for its questions.
   function countOf(node) {
     if (!windowPage) return node.members.length;
-    if (byPoints()) return node.path.length ? node.members.length : windowPage.bankTotal ?? windowPage.total;
+    if (byPoints()) return node.path.length ? node.unread ? node.count : node.members.length : windowPage.bankTotal ?? windowPage.total;
     return node.questionCount ??= node.members.reduce((sum, ordinal) => sum + model.questions[ordinal].count, 0);
   }
   let model = createQuestionIndex([]);
@@ -452,7 +482,7 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
       hide.setAttribute("aria-hidden", "true");
       row.append(hide);
     }
-    row.append(element("span", node.more ? `${node.more.length} hidden` : countOf(node).toLocaleString(), "tree-count"));
+    row.append(element("span", node.more ? `${node.more.length} hidden` : countOf(node)?.toLocaleString() ?? "", "tree-count"));
     row.onclick = (event) => {
       tree.focus({ preventScroll: true });
       treeIndex = index;
@@ -588,6 +618,7 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     const keepFocus = treeItems.findIndex(({ node }) => node.key === oldKey);
     treeIndex = keepFocus >= 0 ? keepFocus : 0;
     treeWindow.set(treeItems, treeIndex, { start, reveal });
+    readUnread(reveal);
   }
 
   // Ticking a first point starts from the point selected, if one is.
@@ -622,7 +653,8 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
       if (index < path.length - 1) state.expanded[state.grouping].add(node.key);
       if (index && hidden.has(hideKey(node))) state.expanded[state.grouping].add(moreKey(path[index - 1].key));
     }
-    $("scope-carried").hidden = !state.scope.length || Boolean(path.length) || (byPoints() && ticksOf(state.scope).length > 0);
+    $("scope-carried").hidden = !state.scope.length || Boolean(path.length) || (byPoints() && ticksOf(state.scope).length > 0) ||
+      Boolean(windowPage) && (isPointScope(state.scope) ? pointsWait() : Boolean(pagedTree) && !codesRead(wantedCodes()));
     $("accept-ticked").hidden = readOnly || !byPoints() || !ticksOf(state.scope).length;
     return selectedNode;
   }
@@ -682,7 +714,7 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     const kept = Object.entries(state.filters).filter(([id]) => PLAN_FILTERS.includes(id) || canPageFilters({ [id]: true }));
     if (kept.length < Object.keys(state.filters).length) state.filters = Object.fromEntries(kept);
     if (state.sort !== "paper") sort.value = state.sort = "paper";
-    if (pageAsked()) renderPage();
+    if (!pointsWait() && pageAsked()) { listWaits = false; renderPage(); }
     else requestWindow();
   }
   // Whether the page shown is what is asked for now.
@@ -799,6 +831,15 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
 
   function requestWindow({ openFilters = false, delay = 0 } = {}) {
     clearTimeout(queryTimer);
+    if (listWaits = pointsWait()) {
+      // A page still being read is for an earlier choice.
+      querySequence++;
+      interrupted ||= querying;
+      querying = false;
+      stats.disabled = true;
+      $("question-count").textContent = "Reading the syllabus points…";
+      return;
+    }
     // A search or filter over a page at a time reads every question from the
     // library, each time. The full list answers it, and those after it, at once.
     if (!pagedQueries) {
@@ -1062,6 +1103,14 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     remember();
   };
 
+  async function treeRead(code) {
+    try {
+      if (code != null && windowPage && pagedTree && !codesRead([code])) readPagedTree([code]);
+      await treeReading;
+      return Boolean(treeReading);
+    } catch { return false; /* the tree says so */ }
+  }
+
   return {
     anchor: () => questionId(state.question),
     setPlanning(active) {
@@ -1112,7 +1161,7 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     },
     openBank(id) {
       treeReading = pointsReading = undefined;
-      treeReady = false;
+      treeReady = revealTree = revealPoints = listWaits = false;
       tagged = null;
       pageMode(null);
       fresh = true;
@@ -1201,7 +1250,10 @@ export function createQuestionExplorer({ pagedQueries, statistics, preview, prev
     },
     openScope: (path) => selectScope(path, true),
     // Whether the paged tree could be read, once it has been or has failed to be.
-    treeRead: async () => { try { await treeReading; return Boolean(treeReading); } catch { return false; /* the tree says so */ } },
+    // code: a syllabus whose papers must be in it.
+    treeRead,
+    // Those papers for papersOf: null when they are held, else whether they could be read.
+    openPapers: (code) => !windowPage || !pagedTree || codesRead([code]) ? null : treeRead(code),
     marksChanged: () => renderTree(),
     // Another version of the shown paper: follow it when the scope names one variant.
     openVersion(question) {

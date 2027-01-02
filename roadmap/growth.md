@@ -8,7 +8,7 @@ the code at 105da35. Change a finding's **Status** when it is fixed.
 
 ## The plan: cost follows the work, by design
 
-**Status: approved on 2 January 2027, with its four decisions. Steps 1 to 3 are built and on Hosted (see [Part F](#part-f-keeping-it-so), [Part A](#part-a-a-work-table-instead-of-planning) and [Part E](#part-e-reading-again-has-a-fixed-speed)). Of step 4 the coverage is built ([Part B](#part-b-counts-that-are-kept)) and waits for an update of Hosted; the Explorer's trees (4b) and steps 5 and 6 are not. It replaces fixing the findings one by one.**
+**Status: approved on 2 January 2027, with its four decisions. Steps 1 to 3 are built and on Hosted (see [Part F](#part-f-keeping-it-so), [Part A](#part-a-a-work-table-instead-of-planning) and [Part E](#part-e-reading-again-has-a-fixed-speed)). Step 4 is built ([Part B](#part-b-counts-that-are-kept)): the coverage is on Hosted, the Explorer's trees (4b) wait for an update of Hosted. Steps 5 and 6 are not built. It replaces fixing the findings one by one.**
 
 ### Why the findings keep coming
 
@@ -129,8 +129,26 @@ totals exactly as making them from nothing does, and the Catalogue showed the sa
 
 Until the table is full the old overview answers. It goes, with `catalogue-overview.js`, once Hosted has filled its table.
 
-**Left of B.** The Explorer's two trees still read every paper (984 reads) and every tag, and the export dialog counts all papers (694).
-They need a tree that reads a syllabus when it is opened, so they are step 4b. Statistics over everything needs the facts by column (step 6);
+**The Explorer's trees built on 2 January 2027** in [tree-counts.js](../webui/tree-counts.js). `library_count` has four more kinds: what each paper
+counts for in the syllabus years it belongs to and in the syllabus editions it is tagged in, and both added up. The trees open with the sums.
+The papers of a syllabus are read when one of its years is opened, the points and tags of an edition when that is. The export dialog draws on
+the coverage's totals. Two indexes on `syllabus_crosswalk` tell which points a tag counts for. Compared on the backup of 1 January, every count of both
+trees and everything below the branches opened is the same as before, and so are the export dialog's 497 syllabuses. In a browser both ways showed the same.
+
+| | Before | Now |
+| --- | --- | --- |
+| Opening By exam paper or By year | 38,557 papers, 1,300 KB | 4,895 syllabus years, 112 KB |
+| Opening a syllabus there (0580) | all of the above | 20 reads, 17 KB more |
+| Opening By syllabus | 180,980 tags, 6,303 KB, 4,211 reads | 28 editions, 1 KB, 9 reads |
+| Opening an edition there (the largest: 86,371 tags) | all of the above | 2,318 reads, 3,319 KB; a small one 25 reads, 75 KB |
+| Opening the export dialog | 776 reads | 7 reads |
+| Keeping the counts, for a save of one tagged paper | – | 9 to 137 reads, usually about 30 |
+| Filling them, once | – | 6 s of work and 5,255 reads |
+
+An edition's possible stretch stands below the editions once that edition is opened, and its number once it is opened itself:
+that is the one part that needs the tags of other syllabuses. Until the counts are filled the whole trees answer, as before.
+
+**Left of B.** Statistics over everything needs the facts by column (step 6);
 styles and difficulty now ask for a choice above 20,000 questions.
 
 It also answers **Files** by kind (now 3,293 reads) and takes the place of the stored list's documents in step 6.
@@ -217,7 +235,7 @@ Each step works alone, is measured on two sizes, and removes the old way before 
 | 2 | Work table (A), with the four indexes of 16. Built 2 January | 1, 4, 10, 15, 16, 21 |
 | 3 | A worker of their own for second readings (E). Built 2 January | – |
 | 4 | Coverage from counts (B). Built 2 January | 14, most of 18 |
-| 4b | The Explorer's trees and the export dialog read a syllabus when it is opened (B) | rest of 18 |
+| 4b (built) | The Explorer's trees and the export dialog read a syllabus when it is opened (B) | rest of 18 |
 | 5 | Backup of changes, merge from a backup (D) | 11, 13 |
 | 6 | The whole list goes (C); facts by column | 3, 7, 8, 19 |
 | – | Shortening old runs (D) | 9, when you say so |

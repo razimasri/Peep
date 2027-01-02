@@ -511,11 +511,13 @@ Versions of one paper (`paper-versions.js`, projected from stored identities wit
   the library itself (`bank.partial`). `?paged=0` always loads everything. The paged list
   does not join versions.
 - Hosted opens on the whole library with the Explorer's tree, and nothing to choose first.
-  The tree is drawn from a list of the papers with their question counts
-  (`question-catalogue.js` `readPaperTree`), and a branch at any level is read a page at a
+  The tree opens with counts kept by each save (`tree-counts.js`) and reads the papers of a
+  syllabus when one of its years is opened (`question-catalogue.js` `readPapers`; `question-hierarchy.js`
+  `openSyllabuses` tells which the tree shows), and a branch at any level is read a page at a
   time (`browse-questions.js` `placeWhere`), both by the server from the current SQLite
-  version. **By exam paper** and **By year** work this way. **By syllabus** reads every tag
-  and point at once (`syllabus-tags.js` `tagTree`) and asks for a page by its questions' IDs.
+  version. **By exam paper** and **By year** work this way. **By syllabus** opens with
+  a count for each edition, reads the points and tags of an edition when it is opened
+  (`readPoints`), and asks for a page by its questions' IDs. Until the counts are filled, every paper and tag is read at once.
   A search of three letters or more within a branch or points is done by the server (`readMatches`).
   Other sort orders need every question, so Sort waits for the full index.
   An exam reads only its own papers' questions (`examQuestions` in `app.js`): adding to it, opening

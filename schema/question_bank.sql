@@ -1096,6 +1096,8 @@ CREATE INDEX part_mark_entry_reviewed ON part_mark_entry(entry_id) WHERE review_
 CREATE INDEX question_revision_derivation ON question_revision(derivation_run_id) WHERE derivation_run_id IS NOT NULL;
 CREATE INDEX part_syllabus_tag_derivation ON part_syllabus_tag(derivation_run_id) WHERE derivation_run_id IS NOT NULL;
 CREATE INDEX part_resource_resource ON part_resource(resource_id);
+CREATE INDEX syllabus_crosswalk_source ON syllabus_crosswalk(source_node_id, target_node_id);
+CREATE INDEX syllabus_crosswalk_target ON syllabus_crosswalk(target_node_id, source_node_id);
 CREATE INDEX document_occurrence_container ON document_occurrence(container_document_id) WHERE container_document_id IS NOT NULL;
 CREATE INDEX mark_scheme_authored ON mark_scheme(authored_revision_id) WHERE authored_revision_id IS NOT NULL;
 

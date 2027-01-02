@@ -22,6 +22,12 @@ export const validFacts = ({ revisions }) => validIds(revisions) && revisions.le
 // Room for the longest such list.
 export const CATALOGUE_REQUEST = 1024 * 1024;
 
+// What is open of the Explorer's trees (question-catalogue.js readPapers, readPoints).
+const openIds = list => list == null || validIds(list) && list.length <= 5000;
+export const validTree = ({ operation, open }) => open == null || (operation === "papers"
+  ? Array.isArray(open) && open.length <= 500 && open.every(code => typeof code === "string" && code.length <= 200)
+  : typeof open === "object" && !Array.isArray(open) && openIds(open.editions) && openIds(open.stretch) && openIds(open.points) && openIds(open.known));
+
 // What a request for coverage may ask (document-places.js).
 const name = value => typeof value === "string" && value.length <= 200;
 export const validCoverage = ({ syllabus, groups, term }) => [syllabus, groups, term].filter(part => part != null).length <= 1 &&

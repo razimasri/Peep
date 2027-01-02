@@ -548,11 +548,29 @@ function directoryOf(bank) {
   return directories.get(bank);
 }
 // The papers the Explorer's tree is drawn from while the library is paged, as
-// question-hierarchy.js reads questions: one entry for each paper, with its count.
+// question-hierarchy.js reads questions: one entry for each paper, with its count,
+// of the syllabuses opened, and for the others one for the papers of the same
+// syllabus years. Its value: { papers, opened: the opened codes, or null for all }.
 const paperTrees = new WeakMap();
-const paperTreeOf = (bank) => treeOf(paperTrees, bank, async (held) => {
-  const { syllabuses, papers, names, changed, mark } = await bank.paperTree(held?.mark);
+const paperTreeOf = (bank, codes = []) => treeOf(paperTrees, bank, { codes }, async (held, open, more) => {
+  const answer = await bank.paperTree({ since: held?.mark, open: open.codes, more, whole: Boolean(held) && !held.value.opened });
+  const { syllabuses, papers, names, changed, mark } = answer;
+  if (answer.same) return { ...held, mark };
   if (names) setPaperNames(names);
+  if (answer.totals) {
+    const key = JSON.stringify([syllabuses, answer.totals, papers, answer.opened]);
+    if (key === held?.key && !names) return { ...held, mark };
+    const entry = (at, paper) => { const [board, code, title, qualification] = syllabuses[at]; return { paper: [board, code, ...paper], title, qualification }; };
+    const found = new Map();
+    for (const [id, at, ...paper] of papers) {
+      const count = paper.pop();
+      if (!found.has(id)) found.set(id, { key: `paper:${id}`, count, entries: [] });
+      found.get(id).entries.push(entry(at, paper));
+    }
+    return { mark, key, value: { opened: new Set(answer.opened), papers: [...found.values(),
+      ...answer.totals.map(([years, count], index) => ({ key: `papers:${index}`, count, unread: true, entries: years.map(([at, year]) => entry(at, [year])) }))] } };
+  }
+  // Until the library has its totals: every paper, or those saved since.
   const found = new Map(changed && held.found), shown = () => JSON.stringify(changed?.map((id) => found.get(id) ?? null));
   const before = shown();
   for (const id of changed ?? []) found.delete(id);
@@ -562,28 +580,45 @@ const paperTreeOf = (bank) => treeOf(paperTrees, bank, async (held) => {
     found.get(id).entries.push({ paper: [board, code, year, session, component, variant], title, qualification });
   }
   if (changed && shown() === before) return { ...held, mark };
-  return { mark, found, value: [...found].sort(([a], [b]) => a - b).map(([, paper]) => paper) };
+  return { mark, found, value: { opened: null, papers: [...found].sort(([a], [b]) => a - b).map(([, paper]) => paper) } };
 });
-// The By syllabus tree's points and tags.
+// The By syllabus tree's points and tags, of the editions opened (tree-counts.js
+// readPointTotals), or of all until the library has its totals.
 const pointTrees = new WeakMap();
-const pointTreeOf = (bank) => treeOf(pointTrees, bank, async (held) => {
-  const later = held?.mark && await bank.syllabusTagTree(undefined, held.mark);
-  const value = later?.changed ? withTags(held.value, later) : later;
-  if (value) return { mark: later.mark, value };
-  const whole = await bank.syllabusTagTree();
-  return { mark: whole.mark, value: whole };
+const pointTreeOf = (bank, wanted) => treeOf(pointTrees, bank, wanted, async (held, open, more) => {
+  const before = held?.value, known = before?.counts && before.editions.map(([id]) => id);
+  const answer = await bank.pointTree({ since: held?.mark, open: { ...open, known }, more, whole: Boolean(before) && !before.counts });
+  const { mark } = answer, next = (value) => ({ mark, value });
+  if (answer.same) return next(before);
+  if (answer.kept) {
+    const own = (counts) => JSON.stringify(counts.filter(([id]) => known.includes(id)));
+    if (own(answer.counts) === own(before.counts))
+      return next(JSON.stringify(answer.counts) === JSON.stringify(before.counts) ? before : { ...before, counts: answer.counts });
+  } else if (!answer.changed) {
+    delete answer.mark;
+    return next(before && JSON.stringify(answer) === JSON.stringify(before) ? before : answer);
+  } else {
+    const value = withTags(before, answer);
+    if (value) return next(value);
+  }
+  const { mark: read, ...value } = await bank.pointTree({ open });
+  return { mark: read, value };
 });
-// A tree is read once for each state of the library: whole at first, then what
-// the saves since changed, and it is the same object when they changed nothing.
-// read(held): the last { mark, value } → the next.
-function treeOf(trees, bank, read) {
-  if (!trees.has(bank)) trees.set(bank, {});
+// A tree is read once for each state of the library and of what is opened in it,
+// and is the same object when the saves since changed nothing of it. wanted: lists
+// of what must be open, which stays open. read(held, open, more): the last
+// { mark, value }, all that is open, whether that is more than it held → the next.
+function treeOf(trees, bank, wanted, read) {
+  if (!trees.has(bank)) trees.set(bank, { open: {} });
   const tree = trees.get(bank);
-  if (!tree.reading || tree.file !== bank.loadedFile) {
-    const reading = read(tree.held).then((held) => {
-      if (tree.reading === reading) tree.held = held;
+  for (const [name, values] of Object.entries(wanted)) tree.open[name] = [...new Set([...tree.open[name] ?? [], ...values])];
+  const open = { ...tree.open }, size = Object.values(open).flat().length;
+  if (!tree.reading || tree.file !== bank.loadedFile || tree.size !== size) {
+    const reading = read(tree.held, open, Boolean(tree.held) && tree.held.size !== size).then((held) => {
+      if (tree.reading === reading) tree.held = { ...held, size };
       return held.value;
     });
+    tree.size = size;
     [tree.reading, tree.file] = [reading, bank.loadedFile];
     reading.catch(() => { if (tree.reading === reading) tree.reading = undefined; });
   }
@@ -726,12 +761,13 @@ async function showPaper(key) {
   if (hostedViewer && saved?.window) {
     try {
       // A paper the tree lacks may have been saved since the tree was read.
-      let read = await explorer.treeRead();
+      const code = JSON.parse(key)[1];
+      let read = await explorer.treeRead(code);
       const bank = saved, changed = async () => Boolean(bank.dbHandle) &&
         (await bank.dbHandle.getFile()).peepRemote?.version !== bank.loadedFile.peepRemote?.version;
       if (!read || (!explorer.hasPaper(key) && await changed())) {
         if (!await refreshLibrary() || bank !== saved) return;
-        read = await explorer.treeRead();
+        read = await explorer.treeRead(code);
       }
       if (!read) return notify("The library's papers could not be read. Try again in a minute.");
     } catch (error) { return notify(error.message); }
@@ -2542,8 +2578,8 @@ const explorer = createQuestionExplorer({ pagedQueries,
     const bank = saved;
     return { bank, items: [...exam.items()], read: (deep, progress) => bank.statistics({ ...request, deep }, progress) };
   },
-  preview, previewScope, clearPreview, fullIndex, fetchPage, pagedTree: hostedViewer ? () => paperTreeOf(saved) : undefined,
-  pagedPoints: hostedViewer ? () => pointTreeOf(saved) : undefined, readOnly: sharedViewer,
+  preview, previewScope, clearPreview, fullIndex, fetchPage, pagedTree: hostedViewer ? (codes) => paperTreeOf(saved, codes) : undefined,
+  pagedPoints: hostedViewer ? (open) => pointTreeOf(saved, open) : undefined, readOnly: sharedViewer,
   strange: { plan: row => planView.strange(row), types: () => planView.strangeTypes() },
   treeChanged: () => { if (!$("syllabus-view").hidden) syllabusView.questionsChanged(); }, showResults: () => dock.open("results"), facts: {
   async content(list) {

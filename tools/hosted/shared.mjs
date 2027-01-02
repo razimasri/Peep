@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { pipeline } from 'node:stream/promises';
 import { execFile } from 'node:child_process';
 import { timingSafeEqual, createHash } from 'node:crypto';
-import { CATALOGUE_REQUEST, validCoverage, validFacts, validMatches, validPlace, validScheme, validStatistics } from '../../webui/question-place.js';
+import { CATALOGUE_REQUEST, validCoverage, validFacts, validMatches, validPlace, validScheme, validStatistics, validTree } from '../../webui/question-place.js';
 
 const config = process.env.PEEP_CONFIG;
 if (!config) throw new Error('Launch with tools/hosted/launch-shared.sh');
@@ -150,7 +150,7 @@ async function catalogue(req, res) {
     return scheme(req, res, request);
   }
   const { operation, snapshot, count, limit, place, move, filters } = request ?? {};
-  const valid = operation === 'papers' || operation === 'points' || operation === 'syllabuses' || operation === 'fileSubjects' ||
+  const valid = ['papers', 'points'].includes(operation) && validTree(request) || operation === 'syllabuses' || operation === 'fileSubjects' ||
     (operation === 'page' && text(snapshot, 100) && typeof count === 'boolean' &&
       (limit == null || (Number.isSafeInteger(limit) && limit > 0 && limit <= 100)) && (place == null || validPlace(place)) &&
       (move == null || ['last','query'].includes(move.direction) ||

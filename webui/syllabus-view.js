@@ -817,6 +817,17 @@ export function createSyllabusView({ getBank, explorer, openQuestions }) {
       page.append(element('p', 'This syllabus is in the library but not open.', 'empty-state'), button('Open its papers', () => explorer.include(syllabus)));
       return;
     }
+    const reading = explorer.openPapers(syllabus.code);
+    if (reading) {
+      const status = element('p', 'Reading the papers…', 'empty-state');
+      page.append(status);
+      reading.then(read => {
+        if (!status.isConnected) return;
+        if (read) render();
+        else status.replaceChildren('The papers could not be read. ', button('Try again', render));
+      });
+      return;
+    }
     const years = syllabus.path ? explorer.papersOf(syllabus.path) : [];
     if (!years.length) { page.append(element('p', 'No question papers of this syllabus are in the library yet.', 'empty-state')); return; }
     if (edition) {

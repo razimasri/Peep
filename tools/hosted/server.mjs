@@ -7,7 +7,7 @@ import { listener } from './listener.mjs';
 import { newlyOver } from '../../webui/budgets.js';
 import { readyParts, searchWarmer } from './search-repair.mjs';
 import { checkedFiles } from './checked-files.mjs';
-import { CATALOGUE_REQUEST, validCoverage, validFacts, validMatches, validPlace, validScheme, validStatistics } from '../../webui/question-place.js';
+import { CATALOGUE_REQUEST, validCoverage, validFacts, validMatches, validPlace, validScheme, validStatistics, validTree } from '../../webui/question-place.js';
 import { setAside } from './set-aside.mjs';
 // Direct LAN UI: authenticated HTTPS and a confined filesystem adapter.
 import { createServer } from 'node:https';
@@ -315,6 +315,7 @@ async function hostedCatalogue(req, res, rel) {
       (query.move != null && (!['next', 'prev', 'last', 'query'].includes(query.move.direction) ||
         (['next', 'prev'].includes(query.move.direction) && !Number.isSafeInteger(query.move.edge))))))
     throw fail(400, 'Invalid catalogue page.');
+  if (['papers', 'points'].includes(query.operation) && !validTree(query)) throw fail(400, 'Invalid catalogue request.');
   if (query.operation === 'matches' && !validMatches(query)) throw fail(400, 'Invalid catalogue search.');
   if (query.operation === 'assets') {
     const filters = query.filters;

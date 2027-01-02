@@ -1,4 +1,4 @@
-import { hostedCatalogue, readAssetPage, readCataloguePage, readFileSubjects, readPaperTree, readPointTree, readSyllabusDirectory, subjectDocuments } from "./question-catalogue.js";
+import { hostedCatalogue, readAssetPage, readCataloguePage, readFileSubjects, readPapers, readPoints, readSyllabusDirectory, subjectDocuments } from "./question-catalogue.js";
 import { shownRevision } from "./shown-revision.js";
 import { reviewQueue } from "./review-queue.js";
 // The only holder of the open library database. Pages ask it questions; small
@@ -10,10 +10,11 @@ import { queryWindow } from "./question-window.js";
 import { enrichQuestionPage, lookupSources, readBank, readContentFacts, readQuestionPage, readRelatedSources, readSources } from "./browse-questions.js";
 import { readQuestion } from "./question-rows.js";
 import { performanceOf, reportPerformance, savePerformance } from "./question-performance.js";
-import { beginListing, changedDocuments, changedWork, hasListing, indexQuestionBatch, listingMark, placesState, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, trackListing, withOnly, workState } from "./library-listing.js";
+import { beginListing, changedDocuments, changedWork, hasListing, indexQuestionBatch, listingMark, placesState, questionTotal, readListing, readSince, readSinceCache, removeQuestionSearch, saveListing, shownState, trackListing, withOnly, workState } from "./library-listing.js";
 import { assess, glyphAssignments, opinionInput, recordFailure, recordOpinions, scan } from "./whiskers/maintenance.js";
 import { planWork } from "./whiskers/work.js";
 import { placesLeft } from "./document-places.js";
+import { treesLeft } from "./tree-counts.js";
 import { materialMoves, namedOtherwise, readingPapers, saveMoves } from "./misfiled.js";
 import { mapDisagrees } from "./whiskers/survey-map.js";
 import { waitingSchemes } from "./whiskers/scheme-links.js";
@@ -399,9 +400,9 @@ const operations = {
     const remote = await hostedCatalogue(current.file.peepRemote, { operation: "assets", filters });
     return remote?.assets ?? readAssetPage(current.db, filters);
   },
-  async paperTree({ since }) {
-    const remote = await hostedCatalogue(current.file.peepRemote, { operation: "papers", since });
-    return remote?.tree ?? readPaperTree(current.db, since);
+  async paperTree(asked) {
+    const remote = await hostedCatalogue(current.file.peepRemote, { operation: "papers", ...asked });
+    return remote?.tree ?? readPapers(current.db, asked);
   },
   async syllabusDirectory() {
     const remote = await hostedCatalogue(current.file.peepRemote, { operation: "syllabuses" });
@@ -426,9 +427,11 @@ const operations = {
   },
   // The names saved syllabuses give their papers (question-hierarchy.js).
   paperNames: () => paperNames(current.db),
-  async syllabusTagTree({ questions, since }) {
-    const remote = !questions && await hostedCatalogue(current.file.peepRemote, { operation: "points", since });
-    return remote ? remote.points : questions ? tagTree(current.db, questions) : readPointTree(current.db, since);
+  // Whole, for these questions or all; or for a paged library's tree (pointTree).
+  syllabusTagTree: ({ questions }) => tagTree(current.db, questions),
+  async pointTree(asked) {
+    const remote = await hostedCatalogue(current.file.peepRemote, { operation: "points", ...asked });
+    return remote?.points ?? readPoints(current.db, asked);
   },
   // The given shown revisions whose question the Peep / LLM / Human switch
   // offers a Human reading: only revisions extracted from a corrected document
@@ -664,7 +667,8 @@ const operations = {
       }
       const changed = planned.mark ? changedWork(db, planned.mark) : null;
       planned.mark = listingMark(db);
-      return { ...planWork(db, workState(db), planned.kept, { ...options, changed }), uncounted: placesLeft(placesState(db)) };
+      const left = [placesLeft(placesState(db)), treesLeft(shownState(db))];
+      return { ...planWork(db, workState(db), planned.kept, { ...options, changed }), uncounted: left.some(next => next !== null) ? left.join() : null };
     }
     finally { if (opened !== current) opened.db.close(); }
   },

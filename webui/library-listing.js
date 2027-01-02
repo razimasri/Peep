@@ -25,6 +25,7 @@ import { buildSearchBatch, checkedStart, refreshSearch, repairStart, searchCurre
 import { SEARCH_SCHEMA } from "./question-search-schema.js";
 import { FACTS_VERSION, trackFacts } from "./question-facts.js";
 import { updatePlaces } from "./document-places.js";
+import { updateTrees } from "./tree-counts.js";
 import { judgedAll, standingsOf, updateWork } from "./whiskers/work.js";
 import { paperKey } from "./ui.js";
 import { gunzipSync } from "./vendor/fflate-0.8.4/browser.js";
@@ -185,6 +186,8 @@ export function changedWork(db, mark) {
 export const workState = (db) => current(db)?.work;
 // How far the documents' places are filled (document-places.js).
 export const placesState = (db) => current(db)?.places;
+// The same of the counts the Explorer's trees open with (tree-counts.js).
+export const shownState = (db) => current(db)?.shown;
 
 // What the saves since a mark changed, as one scoped read for mergeBank, from
 // the list and not from the library's tables, which lie scattered. null as for
@@ -230,8 +233,8 @@ export function currentFacts(db) {
 // of the list. fresh: the saves before it are not accounted for. A library that
 // has no listing_save yet keeps the old form of the state.
 const hasTable = (db, name) => rows(db, "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?", [name]).length > 0;
-function stamp(db, { questions, search, facts, list, save, work, places }, changed = {}, fresh = false) {
-  const state = { reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, facts, work, places };
+function stamp(db, { questions, search, facts, list, save, work, places, shown }, changed = {}, fresh = false) {
+  const state = { reader: LIST_VERSION, change_counter: db.nextChangeCounter(), questions, search, facts, work, places, shown };
   if (hasTable(db, "listing_save") && hasTable(db, "listing_piece")) {
     if (fresh || save == null) db.run("DELETE FROM listing_save");
     db.run("INSERT INTO listing_save (token, changed_json) VALUES (?, ?)", [crypto.randomUUID(), JSON.stringify({ documents: [], papers: [], ...changed })]);
@@ -451,8 +454,9 @@ function trackQuestionTotal(db, total) {
 
 // What a save changes in the Explorer's trees beyond the papers it records: a
 // syllabus or its points, or the tags or place of a question of another paper.
-// Returns (papers recorded) → the trees it changed more of. A save that could not
-// be followed counts as changing both.
+// Returns (papers recorded) → { trees: those it changed more of, papers: for each tree
+// the papers whose counts it can have changed (tree-counts.js), null for any }. A save
+// that could not be followed counts as changing both.
 const TREES = {
   papers: ["syllabus", "syllabus_edition", "syllabus_component", "syllabus_edition_span"],
   points: ["syllabus", "syllabus_edition", "syllabus_node", "syllabus_crosswalk"],
@@ -495,14 +499,18 @@ function trackTrees(db) {
   return papers => {
     // A table made again during the save took its triggers with it.
     const whole = triggers != null && rows(db, "SELECT count(*) FROM sqlite_temp_schema WHERE type='trigger' AND name GLOB 'peep_tree_*'")[0][0] === triggers;
-    if (!whole) return Object.keys(TREES);
-    const changed = new Set(rows(db, "SELECT name FROM temp.peep_tree").map(([name]) => name));
+    if (!whole) return { trees: Object.keys(TREES), papers: { papers: null, points: null } };
+    const changed = new Set(rows(db, "SELECT name FROM temp.peep_tree").map(([name]) => name)), any = new Set(changed);
     const count = table => rows(db, `SELECT count(*) FROM temp.${table}`)[0][0], recorded = JSON.stringify(papers);
     if (count("peep_placed") > MOST_TOUCHED || rows(db, `SELECT 1 FROM temp.peep_placed
       WHERE id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`, [recorded]).length) changed.add("papers");
     if (count("peep_tagged") > MOST_TOUCHED || rows(db, `SELECT 1 FROM temp.peep_tagged t LEFT JOIN main.question q ON q.id=t.id
       WHERE q.paper_id IS NULL OR q.paper_id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`, [recorded]).length) changed.add("points");
-    return [...changed];
+    // A question that is gone is known by its paper, as one placed elsewhere.
+    const placed = count("peep_placed") <= MOST_TOUCHED && [...new Set([...papers, ...rows(db, "SELECT id FROM temp.peep_placed").flat()])];
+    const tagged = placed && count("peep_tagged") <= MOST_TOUCHED && [...new Set([...placed, ...rows(db, `SELECT DISTINCT q.paper_id FROM temp.peep_tagged t
+      CROSS JOIN main.question q ON q.id=t.id WHERE q.paper_id IS NOT NULL`).flat()])];
+    return { trees: [...changed], papers: { papers: !any.has("papers") && placed || null, points: !any.has("points") && tagged || null } };
   };
 }
 
@@ -617,8 +625,17 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
         console.warn("Peep coverage is counted again from the start: " + error.message);
       }
       db.run("RELEASE places_update");
-      const trees = treesAfter(delta?.scope.papers ?? []);
-      stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save, work, places }, { ...changed, ...noted, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
+      const { trees, papers: counted } = treesAfter(delta?.scope.papers ?? []);
+      let shown;
+      db.run("SAVEPOINT trees_update");
+      try { shown = updateTrees(db, tracked.shown, counted, seconds); }
+      catch (error) {
+        if (error.name === "LibraryChanged") throw error;
+        db.run("ROLLBACK TO trees_update");
+        console.warn("Peep Explorer counts are made again from the start: " + error.message);
+      }
+      db.run("RELEASE trees_update");
+      stamp(db, { questions: total, search, facts: held, list: pieces, save: tracked.save, work, places, shown }, { ...changed, ...noted, ...(trees.length && { trees }), ...(tracked.save == null && { from: unrecorded(tracked) }) });
       db.run("COMMIT");
     } catch (error) {
       try { db.run("ROLLBACK"); } catch { /* No transaction was open. */ }

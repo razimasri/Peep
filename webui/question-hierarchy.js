@@ -66,6 +66,23 @@ export const hierarchies = {
   year: { name: "By year", order: ["year", "board", "syllabus", "session", "component", "variant"] },
 };
 
+// The fields below a syllabus year, and the codes of the syllabuses whose papers a
+// tree with these branches expanded (keys: scopeKey) or this scope selected shows.
+const PAPER_FIELDS = ["session", "component", "variant"];
+export function openSyllabuses(expanded, scope) {
+  const codes = new Set(), add = (fields) => {
+    const at = (name) => fields.find(([dimension]) => dimension === name)?.[1];
+    if (at("board") != null && at("year") != null && at("syllabus") != null) codes.add(at("syllabus"));
+  };
+  for (const key of expanded) {
+    let fields;
+    try { fields = JSON.parse(key); } catch { continue; /* More, at the end of a list */ }
+    if (Array.isArray(fields) && fields.length >= 3 && fields.every((_, index) => expanded.has(JSON.stringify(fields.slice(0, index))))) add(fields);
+  }
+  if (scope.some(({ dimension }) => PAPER_FIELDS.includes(dimension))) add(scope.map(({ dimension, value }) => [dimension, value]));
+  return [...codes].slice(0, 200);
+}
+
 const unclassified = { dimension: "unclassified", value: null, label: "Unclassified" };
 export const scopeKey = (path) => JSON.stringify(path.map(({ dimension, value }) => [dimension, value]));
 
@@ -85,6 +102,8 @@ export function paperScope(placement, hierarchy) {
 // share theirs through every reload that leaves the paper as it was.
 let descriptors = new WeakMap();
 
+// A question with unread stands for the papers of some syllabus years, whose
+// sessions and papers are not known yet: children() has none below such a year.
 export function createQuestionIndex(questions) {
   // Keep one placement object per distinct metadata path and compact postings
   // in question order. Tree branches and their postings are computed on demand.
@@ -100,11 +119,11 @@ export function createQuestionIndex(questions) {
         descriptor = { fields, key: scopeKey(Object.values(fields)), identity: paperKey(entry.paper.slice(0, 6)) };
         descriptors.set(entry, descriptor);
       }
-      if (descriptor && !papers.has(descriptor.identity)) papers.set(descriptor.identity, entry);
-      const key = descriptor?.key ?? "";
+      if (descriptor && !question.unread && !papers.has(descriptor.identity)) papers.set(descriptor.identity, entry);
+      const key = (descriptor?.key ?? "") + (question.unread ? ":unread" : "");
       let placement = placements.get(key);
       if (!placement) {
-        placement = { fields: descriptor?.fields, ordinals: [] };
+        placement = { fields: descriptor?.fields, ordinals: [], unread: question.unread };
         placements.set(key, placement);
       }
       if (placement.ordinals.at(-1) !== ordinal) placement.ordinals.push(ordinal);
@@ -140,6 +159,7 @@ export function createQuestionIndex(questions) {
     if (node.children) return node.children;
     const dimension = hierarchies[hierarchy].order[node.path.length];
     if (!dimension || node.path[0]?.dimension === "unclassified") return [];
+    if (PAPER_FIELDS.includes(dimension) && node.groups.some(({ unread }) => unread)) return [];
     const buckets = new Map();
     for (const group of node.groups) {
       const field = group.fields?.[dimension] ?? unclassified;

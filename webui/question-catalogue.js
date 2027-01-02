@@ -1,7 +1,8 @@
 import { enrichQuestionPage, placeWhere, readQuestionPage } from "./browse-questions.js";
 import { placesReady } from "./document-places.js";
-import { hasQuestionSearch, listingMark, placesState, questionTotal, treeChanges } from "./library-listing.js";
+import { hasQuestionSearch, listingMark, placesState, questionTotal, shownState, treeChanges } from "./library-listing.js";
 import { MOST_QUESTIONS } from "./question-place.js";
+import { readPaperTotals, readPointTotals, treeReady } from "./tree-counts.js";
 import { searchClause } from "./question-search.js";
 import { rows } from "./question-rows.js";
 import { liveTags, paperNames, tagTree, tagWords } from "./syllabus-tags.js";
@@ -13,7 +14,34 @@ export function readSyllabusDirectory(db) {
     .map(([board, code, title, qualification, papers]) => ({ board, code, title, qualification, papers }));
 }
 
-// Every paper with questions, for the Explorer's tree over a paged library:
+// The Explorer's tree over a paged library. open: the codes of the syllabuses whose
+// papers are shown; the others are given as totals (tree-counts.js readPaperTotals),
+// with mark: the state of the library they were read from, and names: paperNames().
+// since: the mark of an earlier such answer. When the saves since changed nothing of
+// it, { same: true, mark }, unless more is open now; and names only if they may have
+// changed. Until the totals are all there, every paper is given (readPaperTree;
+// whole: since is the mark of such an answer).
+export function readPapers(db, { open = [], since, more, whole }) {
+  if (!treeReady(shownState(db), "papers")) return readPaperTree(db, whole ? since : undefined);
+  const mark = listingMark(db), changed = treeChanges(db, since, "papers");
+  if (changed?.length === 0 && !more && !whole) return { same: true, mark };
+  return { mark, ...(changed ? {} : { names: paperNames(db) }), ...readPaperTotals(db, open) };
+}
+// The same for its points (tree-counts.js readPointTotals). open: { editions, stretch,
+// points, known: the editions whose tags the earlier answer held }. Where no paper saved
+// since is tagged in one of these, the counts alone: { counts, kept: true, mark }; an
+// edition's own tells whether a tag there is gone.
+export function readPoints(db, { open = {}, since, more, whole }) {
+  if (!treeReady(shownState(db), "points")) return readPointTree(db, whole ? since : undefined);
+  const mark = listingMark(db), papers = !more && !whole ? treeChanges(db, since, "points") : null;
+  if (papers?.length === 0) return { same: true, mark };
+  if (!papers || rows(db, `SELECT 1 FROM json_each(?) w CROSS JOIN library_count c ON c.kind='tagged' AND c.place>=printf('%012d',w.value)||char(10) AND c.place<printf('%012d',w.value)||char(11)
+      WHERE CAST(substr(c.place,14) AS INTEGER) IN (SELECT value FROM json_each(?)) LIMIT 1`, [JSON.stringify(papers), JSON.stringify([...open.editions ?? [], ...open.stretch ?? [], ...open.known ?? []])]).length)
+    return { mark, ...readPointTotals(db, open) };
+  return { mark, kept: true, counts: readPointTotals(db, {}).counts };
+}
+
+// Every paper with questions:
 // { syllabuses: [[board, code, title, qualification]], names: paperNames(),
 //   papers: [[paper ID, its place in syllabuses, year, session, component, variant, questions]],
 //   mark: the state of the library it was read from }.

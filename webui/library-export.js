@@ -4,6 +4,8 @@
 // (library-export-worker.js) and the Hosted server (tools/hosted/export-worker.mjs)
 // supply the files. Nothing is ever copied whole and then deleted.
 import { chooseContent, chooseEvidence, copyTables, idSets, LEFT_OUT, sourceTables, within } from "./library-rows.js";
+import { readCoverage } from "./document-places.js";
+import { placesState } from "./library-listing.js";
 import { ZipWriter, crc32 } from "./zip-writer.js";
 
 // Documents that may be shared. Everything else a chosen syllabus owns
@@ -51,22 +53,41 @@ const shareable = `(d.kind IN (${SHARED.map(quote)}) OR
 const rows = (db, sql, params) => db.exec(sql, params)[0]?.values ?? [];
 const value = (db, sql, params) => rows(db, sql, params)[0]?.[0];
 
+// The papers recorded in a scope that looks so there: one without a question paper of
+// its own, and its question papers that have been read (several in an IB scope, by language).
+const papersIn = look => (look.startsWith("+") ? 1 : 0) + (/(?:^|\|)question_paper:([^|]*)/.exec(look)?.[1].split(",").filter(word => /[xr]/.test(word)).length ?? 0);
 // The syllabuses a library can export, with their papers and exam years.
 export function exportChoices(db) {
   const found = new Map();
-  for (const [board, code, title, qualification, papers, first, last] of rows(db, `
+  for (const [board, code, title, qualification, papers, first, last] of readTotals(db) ?? rows(db, `
       SELECT y.awarding_body, y.code, y.title, y.qualification, count(DISTINCT pe.paper_id), min(pe.exam_year), max(pe.exam_year)
       FROM syllabus y JOIN syllabus_edition e ON e.syllabus_id = y.id JOIN paper_entry pe ON pe.edition_id = e.id
-      GROUP BY y.id ORDER BY y.awarding_body, y.code`))
-    found.set(JSON.stringify([board, code]), { board, code, title, qualification, papers, first, last });
-  // Syllabuses known only from reports, thresholds or other sources so far.
-  for (const [board, code, first, last] of rows(db, `SELECT awarding_body, syllabus_code, min(exam_year), max(exam_year)
-      FROM document_identity GROUP BY 1, 2`)) {
+      GROUP BY y.id
+      -- Syllabuses known only from reports, thresholds or other sources so far.
+      UNION ALL SELECT awarding_body, syllabus_code, '', '', 0, min(exam_year), max(exam_year) FROM document_identity GROUP BY 1, 2`)) {
     const key = JSON.stringify([board, code]);
-    if (!found.has(key)) found.set(key, { board, code, title: "", qualification: "", papers: 0, first, last });
+    if (!found.has(key)) found.set(key, { board, code, title, qualification, papers, first, last });
   }
   const order = ({ board, qualification, code }) => [board, qualification || "\uffff", code].join("\n");
   return [...found.values()].sort((a, b) => order(a) < order(b) ? -1 : 1);
+}
+// The same from the totals the Catalogue's coverage opens with (document-places.js),
+// or null while the library has none.
+function readTotals(db) {
+  const totals = readCoverage(db, placesState(db));
+  if (!totals) return null;
+  const names = new Map(rows(db, "SELECT awarding_body, code, title, qualification FROM syllabus").map(([board, code, ...name]) => [`${board}\n${code}`, name])), found = new Map();
+  for (const [place, count] of totals) {
+    const [board, code, year, , component, , , , look] = place.split("\n"), key = `${board}\n${code}`;
+    if (!code) continue;
+    const entry = found.get(key) ?? found.set(key, { papers: 0, years: [], others: [] }).get(key), recorded = component === "1" ? papersIn(look) : 0;
+    entry.papers += count * recorded;
+    if (Number(year)) entry[recorded ? "years" : "others"].push(Number(year));
+  }
+  return [...found].map(([key, { papers, years, others }]) => {
+    const span = papers ? years : others;
+    return [...key.split("\n"), ...(names.get(key) ?? ["", ""]), papers, span.length ? Math.min(...span) : null, span.length ? Math.max(...span) : null];
+  });
 }
 
 // What an export would hold, from the open library. Counts and the originals'

@@ -23,7 +23,11 @@ const LIBRARY = {
   checkedRevisions: ACTION,
   // A few seconds of what follows a new version, in slices.
   advanceWork: CHOSEN,
-  paperTree: until("4b"), syllabusTagTree: until("4b"), statistics: until(6), paperNames: until("4b"), exportChoices: until("4b"),
+  // Totals, a row for each syllabus year, and the papers of the syllabuses opened.
+  paperTree: { reads: 3000, mb: 240, entries: 30000 },
+  // Totals, and the points and tags of the editions opened. The whole of both trees
+  // is read only while their counts are being filled (tree-counts.js).
+  pointTree: CHOSEN, syllabusTagTree: CHOSEN, statistics: until(6),
   open: until(6), saveListing: until(6), syllabusTagWords: until(6),
   // Asked for by a person, and the whole library is the point.
   prepareSearchRemoval: until("never: a repair started by hand"),
@@ -39,7 +43,7 @@ const SERVER = {
   coverage: { reads: 15000, mb: 150 },
   // Only while the documents' places are being filled.
   overview: until(4),
-  papers: until("4b"), points: until("4b"), statistics: until(6),
+  papers: { reads: 6000, mb: 60 }, points: { reads: 60000, mb: 500 }, statistics: until(6),
   matches: { reads: 60000, mb: 500 }, scheme: { reads: 120000, mb: 1000 }, facts: { reads: 120000, mb: 1000 },
 };
 
