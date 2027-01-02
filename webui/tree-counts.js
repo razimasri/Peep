@@ -15,8 +15,8 @@
 //
 // A paper's rows begin with its ID. state, in library_listing's 'state' row: for
 // each tree { version, next: the paper the slices go on after, null when all have
-// their rows, full: whether they all had them once }. Rows being made again are
-// shown meanwhile.
+// their rows, again: whether to go through all once more then, full: whether they
+// all had them once }. Rows being made again are shown meanwhile.
 import { rows } from "./question-rows.js";
 import { CONFIDENT } from "./question-points.js";
 import { facetsOf } from "./syllabus-points.js";
@@ -100,7 +100,8 @@ export function updateTrees(db, state, changed, seconds = 0) {
   for (const [name, tree] of Object.entries(TREES)) {
     let at = state?.[name]?.version === VERSION ? state[name] : seconds ? { version: VERSION, next: 0 } : undefined;
     if (!at) continue;
-    if (!changed[name]) at = { ...at, next: 0 };
+    // Slices under way go on, and through all once more: begun again at each such save they might never end.
+    if (!changed[name]) at = at.next === null ? { ...at, next: 0 } : { ...at, again: true };
     else if (changed[name].length) write(db, tree, changed[name]);
     while (seconds && at.next !== null) {
       const to = at.next + SLICE;
@@ -108,7 +109,7 @@ export function updateTrees(db, state, changed, seconds = 0) {
         ...rows(db, "SELECT place FROM library_count WHERE kind=? AND place>=? AND place<?", [tree.row, startOf(at.next + 1), startOf(to + 1)]).map(([place]) => Number(place.slice(0, 12)))]);
       if (ids.size) write(db, tree, [...ids]);
       const last = Math.max(rows(db, "SELECT max(id) FROM paper")[0][0] ?? 0, Number(rows(db, "SELECT max(place) FROM library_count WHERE kind=?", [tree.row])[0][0]?.slice(0, 12) ?? 0));
-      at = to < last ? { ...at, next: to } : { version: VERSION, next: null, full: true };
+      at = to < last ? { ...at, next: to } : { version: VERSION, next: at.again ? 0 : null, full: true };
       if (performance.now() >= until) break;
     }
     next[name] = at;

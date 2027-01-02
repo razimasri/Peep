@@ -463,6 +463,10 @@ const TREES = {
 };
 const TREE_COLUMNS = { syllabus: ["awarding_body", "code", "title", "qualification"],
   syllabus_edition: ["syllabus_id", "first_exam_year", "last_exam_year"] };
+// Of these, what changes the counts of papers it does not name: a name or a new
+// point changes none, and a point or edition that goes takes its tags or papers along.
+const TREE_COUNTS = { papers: { syllabus_edition: ["syllabus_id"] },
+  points: { syllabus_node: ["edition_id"], syllabus_crosswalk: ["source_node_id", "target_node_id", "review_state"] } };
 const MOST_TOUCHED = 500;
 function trackTrees(db) {
   let triggers = 0;
@@ -480,6 +484,11 @@ function trackTrees(db) {
       if (!columns) watch(table, "INSERT", changed);
       watch(table, "DELETE", changed);
       watch(table, "UPDATE", changed, columns && "WHEN " + columns.map(name => `OLD.${name} IS NOT NEW.${name}`).join(" OR "));
+    }
+    for (const [tree, tables] of Object.entries(TREE_COUNTS)) for (const [table, columns] of Object.entries(tables)) {
+      const changed = `INSERT INTO peep_tree VALUES ('${tree} counts') ON CONFLICT DO NOTHING;`;
+      watch(table, "UPDATE", changed, "WHEN " + columns.map(name => `OLD.${name} IS NOT NEW.${name}`).join(" OR "));
+      if (table === "syllabus_crosswalk") { watch(table, "INSERT", changed); watch(table, "DELETE", changed); }
     }
     // One past the most is a sign that there were more, as in trackSearch.
     const touch = (into, table, column, columns) => {
@@ -500,7 +509,7 @@ function trackTrees(db) {
     // A table made again during the save took its triggers with it.
     const whole = triggers != null && rows(db, "SELECT count(*) FROM sqlite_temp_schema WHERE type='trigger' AND name GLOB 'peep_tree_*'")[0][0] === triggers;
     if (!whole) return { trees: Object.keys(TREES), papers: { papers: null, points: null } };
-    const changed = new Set(rows(db, "SELECT name FROM temp.peep_tree").map(([name]) => name)), any = new Set(changed);
+    const found = new Set(rows(db, "SELECT name FROM temp.peep_tree").map(([name]) => name)), changed = new Set(Object.keys(TREES).filter(tree => found.has(tree)));
     const count = table => rows(db, `SELECT count(*) FROM temp.${table}`)[0][0], recorded = JSON.stringify(papers);
     if (count("peep_placed") > MOST_TOUCHED || rows(db, `SELECT 1 FROM temp.peep_placed
       WHERE id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`, [recorded]).length) changed.add("papers");
@@ -510,7 +519,7 @@ function trackTrees(db) {
     const placed = count("peep_placed") <= MOST_TOUCHED && [...new Set([...papers, ...rows(db, "SELECT id FROM temp.peep_placed").flat()])];
     const tagged = placed && count("peep_tagged") <= MOST_TOUCHED && [...new Set([...placed, ...rows(db, `SELECT DISTINCT q.paper_id FROM temp.peep_tagged t
       CROSS JOIN main.question q ON q.id=t.id WHERE q.paper_id IS NOT NULL`).flat()])];
-    return { trees: [...changed], papers: { papers: !any.has("papers") && placed || null, points: !any.has("points") && tagged || null } };
+    return { trees: [...changed], papers: { papers: !found.has("papers counts") && placed || null, points: !found.has("points counts") && tagged || null } };
   };
 }
 
@@ -628,7 +637,8 @@ export function trackListing(db, { repair = false, checked, facts, list, seconds
       const { trees, papers: counted } = treesAfter(delta?.scope.papers ?? []);
       let shown;
       db.run("SAVEPOINT trees_update");
-      try { shown = updateTrees(db, tracked.shown, counted, seconds); }
+      // Filled last, so that what waits to be read is known as soon as before.
+      try { shown = updateTrees(db, tracked.shown, counted, work && judgedAll(db, work) && places?.next === null ? seconds : 0); }
       catch (error) {
         if (error.name === "LibraryChanged") throw error;
         db.run("ROLLBACK TO trees_update");

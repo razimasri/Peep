@@ -145,6 +145,9 @@ trees and everything below the branches opened is the same as before, and so are
 | Keeping the counts, for a save of one tagged paper | – | 9 to 137 reads, usually about 30 |
 | Filling them, once | – | 6 s of work and 5,255 reads |
 
+They are filled last, once what waits to be read and the coverage are known. Only a link between points, or a point or edition filed elsewhere, has them gone
+through again, and slices under way go on first. On Hosted on 2 January every syllabus file began them again, so that they never ended and added 5 s to each round.
+
 An edition's possible stretch stands below the editions once that edition is opened, and its number once it is opened itself:
 that is the one part that needs the tags of other syllabuses. Until the counts are filled the whole trees answer, as before.
 
