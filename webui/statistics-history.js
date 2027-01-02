@@ -134,5 +134,23 @@ export function createHistory(db) {
       years: [...years.values()].sort((a, b) => b.year - a.year).map(row => ({ ...row, counts: Object.fromEntries(row.counts) })),
     };
   }
-  return { add, finish };
+  // Reuse the paper groups already needed for topic history. No second
+  // paper list or question-level results are retained for the research suite.
+  function recordTasks(id, types) {
+    if (id == null) return;
+    const row = papers.get(id);
+    row.tasks ??= new Set();
+    for (const type of types) row.tasks.add(type);
+  }
+  function taskPapers() {
+    const counts = {};
+    let total = 0, both = 0;
+    for (const { tasks } of papers.values()) if (tasks) {
+      total++;
+      for (const type of tasks) counts[type] = (counts[type] ?? 0) + 1;
+      if (tasks.has("plot") && tasks.has("draw")) both++;
+    }
+    return { total, both, counts };
+  }
+  return { add, finish, recordTasks, taskPapers };
 }

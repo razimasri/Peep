@@ -13,7 +13,7 @@ import { markReader, allocateMarks } from "./statistics-marks.js";
 export async function questionStatistics(db, { query, list, deep = false }, progress = () => {}) {
   const types = new Map(), topics = new Map(), papers = new Set(), nodes = new Map(), places = new Map();
   const history = createHistory(db), readMarks = markReader(db);
-  const demand = deep ? (await import("./statistics-demand.js")).createDemand(db) : null;
+  const demand = deep ? (await import("./statistics-demand.js")).createDemand(db, history) : null;
   let total = 0, batch = [], marks = 0, unknown = 0, inferred = 0, tagged = 0, approved = 0;
   function count(groups, name, { paper, choice }) {
     if (!groups.has(name)) groups.set(name, { name, count: 0, choices: 0, marks: 0, papers: new Set() });

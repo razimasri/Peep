@@ -426,6 +426,20 @@ can total more than 100%. Untagged questions stay in the totals. No statistics
 are saved. **Balance** shows type and topic percentages for the draft itself and
 the share of marks for each recognised command term.
 
+**Statistics → Research suite** runs a selected analysis or all eleven on the
+current matches. For example, select 0654 Paper 6 across complete sessions, leave
+the task filter off, then choose **Run all analyses**. Expand the results for
+counts, methods and limitations. The task, difficulty and wrong-option analyses
+use the same detailed read as Styles & difficulty (up to 20,000 matches);
+other analyses can still run on larger selections. **Download report** saves
+the scope and calculated results as text.
+
+No model is needed. **Optional AI interpretation** offers editable prompts for
+explaining results, planning revision, designing assessments and challenging
+findings. Review the aggregate tables and instructions before sending them to
+the default endpoint. The app does not send your search, PDFs, question text or
+answer keys with this request. AI commentary stays separate from the calculations.
+
 **Overview** ranks topics by questions, marks or papers. **History & gaps**
 shows trends, topic pairs, recurrence, syllabus coverage and variation between
 papers. **Read styles and difficulty** in **Styles & difficulty** or **Blueprint**

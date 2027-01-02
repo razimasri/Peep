@@ -1,5 +1,6 @@
 import { busy } from "./busy.js";
 import { button, element } from "./ui.js";
+import { researchView } from "./research-view.js";
 import { historyView } from "./statistics-history-view.js";
 import { demandView } from "./statistics-demand-view.js";
 import { blueprintView } from "./statistics-blueprint.js";
@@ -67,9 +68,11 @@ export async function showStatistics(scope, expected, { read, items, bank }) {
   dialog.showModal();
   let stats, selected = "Overview", loading = false;
   const helpers = { share, table }, input = {}, views = new Map();
+  const research = researchView({ scope, stats: () => stats, load: () => loading ? undefined : load(true), limit: MOST_READ, table, dialog });
   function draw() {
     for (const tab of tabs.children) tab.setAttribute("aria-pressed", String(tab.textContent === selected));
     panel.replaceChildren();
+    if (selected === "Research suite") return panel.append(research);
     if (!stats.demand && ["Styles & difficulty", "Blueprint"].includes(selected)) {
       const deeper = button("Read styles and difficulty", () => load(true));
       const many = stats.total > MOST_READ;
@@ -95,7 +98,7 @@ export async function showStatistics(scope, expected, { read, items, bank }) {
       stats = result;
       views.clear();
       status.textContent = `${number(stats.total)} matching questions · ${number(stats.papers)} distinct papers · ${number(stats.marks)} known marks`;
-      if (!tabs.childElementCount) for (const name of ["Overview", "History & gaps", "Styles & difficulty", "Blueprint"])
+      if (!tabs.childElementCount) for (const name of ["Overview", "Research suite", "History & gaps", "Styles & difficulty", "Blueprint"])
         tabs.append(button(name, () => { selected = name; draw(); }));
     } catch (error) {
       status.textContent = "Could not calculate statistics. " + error.message;

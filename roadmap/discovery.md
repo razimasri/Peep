@@ -85,6 +85,23 @@ coverage allows. Do not invent a deterministic syllabus parser.
 
 ## C5: Statistics and analysis
 
+**Examination intelligence — teacher research suite.** The first eleven
+presets cover evidence quality, recurring topics, mark weighting, written vs
+multiple-choice emphasis, change between years, topic association, coverage
+gaps, practical tasks, paired plotting vs drawing, examiner-rated difficulty
+and distractors. Run without AI; a teacher may separately send the aggregate
+report for interpretation. These describe a selection, not a forecast.
+
+**Further studies, not yet presets:** discover paper blueprints, positional
+patterns, mark-allocation rules and question families; compare variants and
+tiers; measure changes in syllabus coverage, topic rotation, recycling,
+language load and cognitive demand. With adequate performance evidence, study
+misconceptions, examiner comments, difficulty drivers and unexpected results.
+Compare syllabus overlap, knowledge transfer, boards and implicit skills.
+Explore diagram similarity, mark-scheme structure, anonymous style clusters
+and exam representativeness. Validate predictive models on held-out sessions
+before offering them to teachers. Co-occurrence alone is not a prerequisite.
+
 > Read AGENTS.md and C5 in roadmap/discovery.md. Define one defensible
 > statistic: share of available marks by reviewed syllabus point for a chosen
 > session. Specify the SQL grain, denominator, handling of unknowns, alternatives

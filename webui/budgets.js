@@ -18,7 +18,8 @@ const until = step => ({ until: step });
 const LIBRARY = {
   question: { reads: 400, mb: 40, entries: 5000 },
   // Exam checks are limited to the selected revisions. Task classification
-  // works on the already-read instruction blocks (zero additional DB reads).
+  // and research presets add zero database reads: reuse Statistics aggregates
+  // and, only by request, the existing bounded instruction batches.
   checkedRevisions: ACTION,
   // A few seconds of what follows a new version, in slices.
   advanceWork: CHOSEN,

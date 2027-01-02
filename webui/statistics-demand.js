@@ -4,6 +4,7 @@ import { detailsOf, demandsOf } from "./question-demands.js";
 import { difficultyEvidence, measuredDifficulty, numericTask } from "./question-difficulty.js";
 import { rows } from "./question-rows.js";
 import { suggestionFacts } from "./scheme-questions.js";
+import { tasksOf } from "./question-tasks.js";
 
 const levels = ["Easy", "Medium", "Hard", "Mixed", "Unknown"];
 const forms = ["Calculation or reading a value", "Definition", "Explanation", "Diagram", "Data interpretation", "Other or unknown"];
@@ -64,7 +65,8 @@ function linkedKeys(db, revisions) {
   return keys;
 }
 
-export function createDemand(db) {
+export function createDemand(db, history) {
+  const tasks = { written: 0, readable: 0, counts: {} };
   const topics = new Map(), difficulty = empty(levels), styles = empty(forms);
   const sources = empty(["teacher", "reported", "estimated", "mixed", "unrated"]);
   const choices = { total: 0, reported: 0, matched: 0, wrong: 0, excluded: 0, letters: {}, top: [] };
@@ -86,6 +88,16 @@ export function createDemand(db) {
     const keys = linkedKeys(db, [...options.keys()]);
     for (const { id, revision, paper, choice, names } of questions) {
       const detail = details.get(revision), graded = questionDemand(detail, tiers.get(paper));
+      if (!choice) {
+        tasks.written++;
+        if (detail?.parts.some(part => part.blocks.some(b => b.kind === "text" && b.runs.some(run => run.text?.trim())))) {
+          tasks.readable++;
+          const instructions = tasksOf(detail), found = new Set(instructions.map(task => task.type));
+          if (instructions.some(t => t.type === "plan" && t.marks === 7)) found.add("plan7");
+          for (const key of found) tasks.counts[key] = (tasks.counts[key] ?? 0) + 1;
+          history.recordTasks(paper, found);
+        }
+      }
       const examiner = graded.source === "teacher"
         ? questionDemand({ ...detail, performance: detail.performance.filter(p => !p.teacher) }, tiers.get(paper)) : graded;
       total++;
@@ -132,7 +144,8 @@ export function createDemand(db) {
         [[id, doc, option].join(":"), { label, paper, file, page }]));
       for (const row of choices.top) Object.assign(row, refs.get([row.id, row.document, row.option].join(":")));
     }
-    return { total, difficulty: counts(difficulty), styles: counts(styles), sources, topics: [...topics.values()], choices };
+    return { total, difficulty: counts(difficulty), styles: counts(styles), sources, topics: [...topics.values()], choices,
+      tasks: { ...tasks, papers: history.taskPapers() } };
   }
   return { batch, finish };
 }

@@ -1790,3 +1790,9 @@ progress:indeterminate::-moz-progress-bar { background: transparent; }
   .comparison-heading { display: none; }
   .comparison-pair > div::before { content: attr(aria-label); display: block; color: var(--muted); font: 600 .9rem var(--font); }
 }
+.research-suite .actions select { flex: 1 1 17rem; min-width: 0; }
+.research-suite .research-skipped summary { color: var(--muted); }
+.research-suite textarea { display: block; width: 100%; resize: vertical; }
+.research-suite pre, .research-response { white-space: pre-wrap; overflow-wrap: anywhere; }
+.research-suite pre { max-height: 14rem; overflow: auto; padding: .65rem; background: var(--warm); font-size: .88rem; }
+.research-response { line-height: 1.5; }
