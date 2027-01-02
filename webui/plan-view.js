@@ -188,6 +188,8 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
   const usable = ({ like, topics }, question, gone) => { const found = topics && tagsFor(topics).get(idOf(question.key));
     return (likenessOf(like)?.(question) ?? true) && (!topics || wholly(found) || Boolean(found) && partsThatFit(found, gone, wholly).length > 0); };
   const idOf = key => Number(key.slice(6)); // "saved:<id>"
+  // Parts whose content the board removed for copyright, as parts outside the paper.
+  const heldOf = question => (question.withheld ?? []).map(part => ({ part }));
   // History is what the teacher still has in this library, not a claim that
   // an exam was sat. The present scheme's own material is checked separately.
   let history = [];
@@ -249,13 +251,13 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const topics = topicsOf(plan, cover && { index, topics: cover }), uses = usage(plan, questions, paper.id, paper.excludeHistory === false ? [] : history), outside = outsideOf(plan, tags?.found?.outside);
     const stands = found => standingAt(found, index, Boolean(cover)), fits = found => inScope(stands(found).taught, set.scope);
     for (const question of questions.values()) {
-      const found = topics.get(idOf(question.key)), gone = outside.get(idOf(question.key)) ?? [], whole = stands(found);
-      // Parts to take where the whole does not fit, or has parts outside the syllabus.
-      const parts = found && (gone.length || !inScope(whole.taught, set.scope)) ? partsThatFit(found, gone, fits) : [];
+      const found = topics.get(idOf(question.key)), gone = outside.get(idOf(question.key)) ?? [], whole = stands(found), lost = [...gone, ...heldOf(question)];
+      // Parts to take where the whole does not fit, has parts outside the syllabus or parts whose content was removed.
+      const parts = found && (lost.length || !inScope(whole.taught, set.scope)) ? partsThatFit(found, lost, fits) : [];
       question.plan = { ...whole, tags: found ?? [], used: uses(question).map(paperName), outside: gone, parts, partly: parts.length > 0 && !inScope(whole.taught, set.scope),
         // How it stands when only the parts at these paths are taken.
         on: paths => paths?.length ? stands(onParts(found, paths)) : whole,
-        ...(any ? {} : { fits: paper.takes.some(take => usable(take, question, gone)) }) };
+        ...(any ? {} : { fits: paper.takes.some(take => usable(take, question, lost)) }) };
     }
   }
 
@@ -555,13 +557,15 @@ export function createPlanView({ examStore, getBank, exam, explorer, include, op
     const candidates = explorer.listed().filter(question => question.plan && !question.plan.used.length &&
       question.revision != null && !(question.flags & FLAGS.withheld) && (inScope(question.plan.taught, set.scope) || question.plan.partly) && !have.has(question));
     if (!await readFacts([...candidates, ...items.flatMap(({ question }) => question ?? [])]).catch(() => true) || examStore.schemes.open?.paper !== paper.id) return null;
-    return take => candidates.filter(question => usable(take, question, question.plan.outside)).flatMap(question => {
+    return take => candidates.filter(question => usable(take, question, [...question.plan.outside, ...heldOf(question)])).flatMap(question => {
+      const lost = [...question.plan.outside, ...heldOf(question)];
       // Where only parts fit, those parts stand for the question.
       const own = take.topics && tagsFor(take.topics).get(idOf(question.key)), whole = own && wholly(own);
-      const { parts, partly } = !own ? question.plan : { partly: !whole, parts: whole && !question.plan.outside.length ? [] : partsThatFit(own, question.plan.outside, wholly) }, known = new Map(facts.get(question.revision)?.parts.map(({ path, marks }) => [path, marks]));
+      const { parts, partly } = !own ? question.plan : { partly: !whole, parts: whole && !lost.length ? [] : partsThatFit(own, lost, wholly) }, known = new Map(facts.get(question.revision)?.parts.map(({ path, marks }) => [path, marks]));
       const marks = parts.every(path => known.has(path)) ? marksAt(known, parts) : null;
       if (parts.length && marks) return [{ ...question, paths: parts, marks, plan: { ...question.plan, ...question.plan.on(parts), outside: [] } }];
-      return partly ? [] : [question];
+      // A question with removed parts goes in only as the parts that do not rely on them.
+      return partly || heldOf(question).length ? [] : [question];
     }).filter(question => matchesTask(take, question, question.paths));
   }
 

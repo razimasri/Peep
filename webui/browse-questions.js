@@ -11,7 +11,7 @@ const idList = ids => [...ids].filter(Number.isSafeInteger).join(",") || "NULL";
 
 // Stored facts about a question's shown revision, as bits of question.flags,
 // for the list filters (question-filters.js).
-export const FLAGS = { figure: 1, chart: 2, maths: 4, chemistry: 8, choices: 16, llm: 32, rightToLeft: 64, withheld: 128 };
+export const FLAGS = { figure: 1, chart: 2, maths: 4, chemistry: 8, choices: 16, llm: 32, rightToLeft: 64, withheld: 128 }; // withheld: the whole question
 // A printed notice that the board removed content for copyright ("Removed for
 // copyright reasons", "Content removed due to copyright restrictions"): the
 // stimulus is gone from the paper itself, so the question cannot be set.
@@ -486,6 +486,7 @@ function readQuestions(database, { identities, originals, paperOriginals, tables
     const content = textByRevision.get(question.revision);
     const top = roots.get(question.revision) ?? [];
     question.text = content?.text ?? "";
+    if (content?.withheld?.length) question.withheld = content.withheld; // parts that rely on removed content
     question.section = sectionByRevision.get(question.revision) ?? null;
     question.marks = questionMarks(top);
     question.partCount = top.reduce((sum, part) => sum + leaves(part), 0);
@@ -548,6 +549,25 @@ function readQuestionText(database, tables, shown, scoped, textOnly = false) {
   `, [shown])) {
     textByRevision.set(revision, { text, flags: (hasFigure ? FLAGS.figure : 0) | (maths ? FLAGS.maths : 0) |
       (chemistry ? FLAGS.chemistry : 0) | (hasChart ? FLAGS.chart : 0) | (WITHHELD.test(text ?? "") ? FLAGS.withheld : 0) });
+  }
+  // Where a notice stands decides what it takes: in the question's opening
+  // text, the whole question; in a part, that part and the parts under it.
+  const noticed = [...textByRevision].filter(([, { flags }]) => flags & FLAGS.withheld).map(([revision]) => revision);
+  if (noticed.length) {
+    const paths = new Map(), notices = new Map();
+    for (const [revision, path, text] of rows(database, `
+      SELECT p.revision_id, p.part_path, group_concat(b.plain_text, ' ') FROM json_each(?) a
+      JOIN question_part p ON p.revision_id = a.value LEFT JOIN content_block b ON b.part_id = p.id
+      GROUP BY p.id`, [JSON.stringify(noticed)])) {
+      paths.set(revision, [...(paths.get(revision) ?? []), path]);
+      if (WITHHELD.test(text ?? "")) notices.set(revision, [...(notices.get(revision) ?? []), path]);
+    }
+    for (const revision of noticed) {
+      const at = notices.get(revision) ?? [""], content = textByRevision.get(revision);
+      if (at.includes("")) continue;
+      content.flags &= ~FLAGS.withheld;
+      content.withheld = (paths.get(revision) ?? []).filter(path => at.some(notice => path === notice || path.startsWith(notice + "/")));
+    }
   }
   return textByRevision;
 }
