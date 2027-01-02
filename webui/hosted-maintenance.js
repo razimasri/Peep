@@ -47,16 +47,6 @@ export function maintenancePool(width, onSaved) {
         await prepareSchemeAhead(file, slot, assignments);
       } else {
         await client.preExtractRevision(file, candidate.name, candidate.options, assignments);
-        // Not what a person approved or what was held before: those get their own look.
-        if (candidate.automatic && !candidate.approved && !candidate.heldBefore && generation === client.generation) try {
-          const found = await client.checkPrivateRevision(await bank.dbHandle.getFile(), file, candidate.options);
-          if (found.same && generation === client.generation && ahead.get(candidate.document_id) === slot && !bank.closed) {
-            ahead.delete(candidate.document_id);
-            noted.set(candidate.document_id, { candidate, note: found.note });
-            refill(bank, glyphs);
-            return;
-          }
-        } catch (error) { console.warn(`${candidate.name} was not compared ahead: ${error.message}`); /* It is compared again when it is saved. */ }
       }
       slot.prepared = generation === client.generation;
     } catch (error) {
@@ -95,8 +85,36 @@ export function maintenancePool(width, onSaved) {
     }
     return refill(bank).catch(error => console.warn("Updates are not read ahead: " + error.message));
   }
-  // Until a document being read ahead is read and compared.
+  // Until a document being read ahead is read.
   const settle = id => ahead.get(id)?.ready;
+  // Whether each paper read ahead gives the stored output, asked of all at once
+  // while nothing is being saved: a save under a comparison would end it. Not for
+  // what a person approved or what was held before: those get their own look.
+  const compared = { same: 0, differs: 0, failed: 0, error: "" };
+  async function compare(bank) {
+    const waiting = [...ahead.values()].filter(({ prepared, checked, candidate }) => prepared && !checked &&
+      candidate.kind !== "mark_scheme" && candidate.automatic && !candidate.approved && !candidate.heldBefore);
+    if (!waiting.length) return;
+    const library = await bank.dbHandle.getFile();
+    await Promise.all(waiting.map(async slot => {
+      const { candidate, client, generation } = slot;
+      slot.checked = true;
+      try {
+        const file = await bank.files.repositoryFile(candidate.path);
+        const found = await client.checkPrivateRevision(library, file, candidate.options);
+        if (!found.same) return void compared.differs++;
+        if (generation !== client.generation || ahead.get(candidate.document_id) !== slot || bank.closed) return;
+        ahead.delete(candidate.document_id);
+        noted.set(candidate.document_id, { candidate, note: found.note });
+        compared.same++;
+      } catch (error) {
+        // It is compared again when it is saved, which says why.
+        compared.failed++;
+        compared.error = `${error.name}: ${error.message}`.slice(0, 120);
+      }
+    }));
+    refill(bank).catch(() => {});
+  }
   // The notes ready for a save; they leave the pool.
   function takeNotes() {
     const found = [...noted.values()];
@@ -147,7 +165,7 @@ export function maintenancePool(width, onSaved) {
   }
 
   return {
-    clients, take, releaseIdle, join, readAhead, feed, settle, takeNotes, saved: onSaved,
+    clients, take, releaseIdle, join, readAhead, feed, settle, compare, compared, takeNotes, saved: onSaved,
     isNoted: id => noted.has(id),
     get notes() { return noted.size; },
     // Don't keep a whole library-update window resident during a long import.

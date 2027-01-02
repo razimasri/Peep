@@ -380,7 +380,7 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
         pool.saved();
         updated({ key: 'update:' + candidate.document_id, name: candidate.name, note: SAME_NOTE });
       }
-      detail({ papers: kept.size });
+      detail({ papers: kept.size, compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed` });
     } catch (error) {
       if (unknownSave(error)) throw error;
       if (!(libraryBusy(error) || error.cause?.name === 'LibraryChanged')) throw error;
@@ -584,6 +584,9 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
             phaseLabel = 'Reading ahead';
             render();
             await Promise.resolve(pool.settle(fed[0].document_id)).catch(() => {});
+            phaseLabel = 'Comparing with the stored readings';
+            render();
+            await pool.compare(bank);
           }
           const found = pool.takeNotes();
           if (found.length) {
@@ -666,7 +669,8 @@ export function installWhiskers({ busy, refresh, pool, visible = () => null, tur
               if (next.length === limit) break;
             }
             slot = pool.take(bank, candidate, next);
-            detail({ worker: slot.warm ? "warm" : "cold" });
+            detail({ worker: slot.warm ? "warm" : "cold", compared: `${pool.compared.same} same, ${pool.compared.differs} differ, ${pool.compared.failed} failed`,
+              ...(pool.compared.error && { compareError: pool.compared.error }) });
             // Documents read meanwhile join this save, as long as nobody waits
             // for the library. Each frees its worker for the next in the plan.
             const library = bank, planned = new Set([candidate, ...next]);
