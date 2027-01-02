@@ -8,7 +8,45 @@ the code at 105da35. Change a finding's **Status** when it is fixed.
 
 ## The plan: cost follows the work, by design
 
-**Status: approved on 2 January 2027, with its four decisions. Steps 1 to 3 are built and on Hosted (see [Part F](#part-f-keeping-it-so), [Part A](#part-a-a-work-table-instead-of-planning) and [Part E](#part-e-reading-again-has-a-fixed-speed)). Step 4 is built ([Part B](#part-b-counts-that-are-kept)): the coverage is on Hosted, the Explorer's trees (4b) wait for an update of Hosted. Steps 5 and 6 are not built. It replaces fixing the findings one by one.**
+**Status: approved on 2 January 2027, with its decisions. Steps 1 to 4b are built and on Hosted, and their tables are
+full. Steps 5 and 6 are not built. The plan replaces fixing the findings one by one.**
+
+### Where it stands, 2 January 2027, 17:50
+
+Read from Hosted's log and from the backup copied at 17:30. Hosted runs 0484af44; the live library was not opened.
+
+| | 1 January, evening | 2 January, 17:30 |
+| --- | --- | --- |
+| Library file | 41.6 GB | 43.1 GB; no free space inside it |
+| Documents, questions | 86,353 and 420,547 | 89,303 and 423,759 |
+| Runs, of which old | – | 125,256, of which 60,085 with 2.0 GB of diagnostics |
+| A changed paper, from plan to saved (median) | 18.3 s | 7.4 s until 16:27 |
+| Planning before it (median) | 1.1 s | 0.7 s in quiet hours, 2 to 3 s in busy ones |
+
+- **Done.** The stored list, the facts, the work table, the documents' places and the counts are complete in that backup, and the
+  four indexes of 16 and the one on `document_occurrence` exist.
+- **Waiting.** 59,299 documents to be read again. 1,298 were handled in the hour before; 3,000 an hour was measured earlier that day.
+- **Not as planned: planning.** It was to take under 0.1 s. On Hosted's disk the median is 0.7 s at best, one in ten took 4 to 8 s in
+  busy hours, and the longest 104 s. The cause is not known. The plan also hands over about 5,800 entries against a budget of 5,000, probably the
+  failed and held updates, which grow with their number.
+- **Over budget** ([budgets.js](../webui/budgets.js)), from the log since 01:00:
+
+| Operation | Seen | Budget | Times logged |
+| --- | --- | --- | --- |
+| `plan` | about 5,800 entries | 5,000 | 19 |
+| `prepare_private_revision_activation` (one changed paper) | 1,518 to 2,076 reads | 1,500 | 8 |
+| `prepare_private_append` (one new paper) | 1,693 reads | 1,500 | 1 |
+| `check_private_revision` | 3,624 reads, 351 MB | 1,500 and 120 MB | 2 |
+| `misfiled`, `namedOtherwise`, `refile` | up to 139,389 reads | – | 6; mended since ([18](#18-smaller-and-later)) |
+
+  A line is logged only the first time and when the reads double, so the times are fewer than the cases.
+- **Still open, in this order:** why planning and some saves are slow on Hosted; step 5; step 6; the old runs ([9](#9-old-runs-are-never-trimmed-and-the-list-carries-them)), which wait for
+  the owner's word. Each re-read adds one.
+- **Ready to be removed:** the old overview (`catalogue-overview.js`, `overview` on the server), now that the places are filled.
+  `papersWithoutOriginal` and `sourcesOf` in it may still have other uses; check first.
+- **Not looked at:** what was added since the second hunt: collections, coverage, comparing questions and held updates, the research
+  part of Statistics, subject reports, the recordings check, and the new tables themselves (`library_count` has 106,288 rows,
+  `reading_same` 8,671, `listing_save` its limit of 10,000).
 
 ### Why the findings keep coming
 
@@ -60,7 +98,7 @@ What is built differs from the sketch below in five ways:
 - The rows name documents and runs without a foreign key, so that deleting one never waits for a derived table.
 - Of `library_count` the part for waiting documents came with this step: their totals, by folder, and the rates of change.
 
-**Not yet seen:** the loop in a browser or on Hosted, and its times on Hosted's disk.
+**Seen on Hosted:** the table is full and the loop runs. Planning is slower there than on the SSD ([where it stands](#where-it-stands-2-january-2027-1750)).
 
 The sketch it was built from, one row for each document, kept by the save that changes it:
 
@@ -241,13 +279,13 @@ library's word index was not complete. A plan's answer also holds 5,859 entries,
 | | Now | After | At 10× |
 | --- | --- | --- | --- |
 | Importer start until its first plan is ready | 31 to 33 s (Hosted) | about 1 s | the same |
-| Planning at each save | 1.1 s (Hosted) | under 0.1 s | the same |
+| Planning at each save | 1.1 s (Hosted) | under 0.1 s; measured 2 January: 0.7 s at best | the same |
 | Second readings: search at each start | 4.3 GB | none | none |
 | Opening Catalogue coverage | 5.7 MB | some 100 KB | grows with syllabuses only |
 | Daily backup, read from the hard disk | 41 GB, 11 min | 2 to 10 GB, about 5 min | 5 to 15 min |
 | Work held in the importer for every paper | 121 MB | none | none |
 
-*Now* is measured. The other columns are estimates, to be measured at each step.
+*Now* is measured on 1 January, before the plan. The other columns are estimates unless they say measured.
 
 ### Order of work
 
@@ -295,8 +333,8 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 - *10×* is about 4 million questions and 400 GB.
 - Library size: 14 GB on 26 December, 39 GB on 31 December, 41 GB on 1 January. In
   the last days it grew by about 1 to 2 GB a day. On the evening of 1 January it grew by 0.9 GB in 3½ hours while
-  papers were read again, once the free space inside the file was used up.
-- **Hosted's real times** come from `[Peep timing]` in its log since 1 January, 18:17: 540 saves of re-read papers that evening.
+  papers were read again, once the free space inside the file was used up. On 2 January, 17:30: 43.1 GB, 1.5 GB more in a day.
+- **Hosted's real times** come from `[Peep timing]` in its log since 1 January, 18:17; the newest are [above](#where-it-stands-2-january-2027-1750).
 
 | | Finding | Hard limit | Reached at |
 | --- | --- | --- | --- |
@@ -308,12 +346,12 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 | [6](#6-an-open-tab-rereads-both-trees-after-saves) | An open tab rereads both trees after saves | 15 s, 32 MB | fixed, on Hosted; a first read stays whole |
 | [7](#7-filters-statistics-and-the-review-queue-read-every-question) | Filters, Statistics and the review queue read every question | 55 s on the server, 120 s read lease | fixed, on Hosted; short searches and styles are not |
 | [8](#8-three-clicks-still-load-the-whole-library-into-a-tab) | Three clicks load the whole library into a tab | 4 GB of page memory | fixed, on Hosted |
-| [9](#9-old-runs-are-never-trimmed-and-the-list-carries-them) | Old runs are never trimmed | none of its own; feeds 1 and 3 | – |
+| [9](#9-old-runs-are-never-trimmed-and-the-list-carries-them) | Old runs are never trimmed | none of its own; 2.0 GB on 2 January | waits for the owner's word |
 | [10](#10-work-repeated-at-every-importer-start) | Work repeated at every importer start | none; time | fixed, on Hosted |
 | [15](#15-the-second-reading-of-maths-searches-every-diagnosis) | **Second reading of maths searches every diagnosis, for every 12 papers** | none; disk time | fixed, on Hosted |
-| [19](#19-opening-a-library-without-a-stored-list-grows-with-its-square) | Opening a library without a stored list grows with its square | time | fixed on main |
+| [19](#19-opening-a-library-without-a-stored-list-grows-with-its-square) | Opening a library without a stored list grows with its square | time | fixed, on Hosted |
 | [20](#20-a-large-syllabus-walks-every-sections-table) | A large syllabus walks the whole table of sections | none; disk time | fixed, on Hosted |
-| [21](#21-the-importers-planning-list-is-one-text) | The importer's planning list is one text | 537 million characters, 4 GB | fixed on main |
+| [21](#21-the-importers-planning-list-is-one-text) | The importer's planning list is one text | 537 million characters, 4 GB | fixed, on Hosted |
 | [22](#22-save-timings-are-not-kept) | Save timings are not kept | none | fixed, on Hosted |
 | [11](#11-the-daily-backup-copies-and-checks-everything) to [18](#18-smaller-and-later) | Backup, merge and smaller ones | see each | 3× and later |
 
@@ -544,6 +582,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
   versions of an old run for ever, but drop its long diagnostics once nothing shown uses it.
 - **Depends on.** The list change: the reader's version. The trimming: your decision, since
   run records are provenance. **Status.** The list now names only the newest run.
+  On 2 January 60,085 of 125,256 runs were old, with 2.0 GB of diagnostics (measured).
   The shortening is approved and written, and waits until the new list has run well on Hosted for a few days ([design](list-in-pieces.md)).
   Found on 2 January: in a small library 98% of all diagnostics were the shapes of printed barcodes, about 350 KB in each
   run of a question paper of 2024–2025 (23 of 367 runs). From glyphs 50 a run only counts them (612 bytes for the same paper).
@@ -585,7 +624,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 - **Where.** [backup.mjs:90](../tools/hosted/backup.mjs#L90) and [:120](../tools/hosted/backup.mjs#L120).
 - **Cost now.** 11.3 minutes to copy and 5.8 to check (measured). Four copies at today's
   size are about 165 GB. **At 10×:** about 2 hours plus 1 hour, and 1.6 TB. Half of what is copied each day is figures, which never change.
-- **Limit.** The 1.8 TB backup drive has 1.2 TB free. With three copies it is enough to about 250 GB ([daily-backup.md](daily-backup.md)).
+- **Limit.** The 1.8 TB backup drive has 1.3 TB free (2 January). With three copies it is enough to about 250 GB ([daily-backup.md](daily-backup.md)).
   A restart during the copy loses all of it.
 - **You would notice.** Slower saves during the copy; later, "no room" and no new backups.
 - **Smallest proper fix.** Keep two or three full copies and fewer older ones. Later, store only
@@ -633,7 +672,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 - **You would notice.** Coverage opens slowly; on Shared, mostly the first time each day.
 - **Smallest proper fix.** Send counts per syllabus and year, and a syllabus's documents when it is opened.
 - **Depends on.** You want coverage to show everything: totals for all, details on opening, hides nothing.
-  **Status.** Built 2 January 2027 (step 4 of the plan), used once the library's own saves have filled the table.
+  **Status.** Built 2 January 2027 (step 4 of the plan), on Hosted, its table filled.
 
 ## 15. The second reading of maths searches every diagnosis
 
@@ -656,7 +695,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
   record of saves; without that, the same 12 would be offered again. Measured on the backup of 1 January with the real
   worker: the first search stays at about 52,600 reads and 4.3 GB; each later plan went from 52,717 reads to 111, and right after a
   save of 12 second readings (made in memory) to 142, with the same papers chosen. One whole search for each importer start remains.
-  Not yet confirmed on Hosted: second readings have not started there, and their saves are not timed in the log.
+  Seen on Hosted: 133 saves of second readings since, 2.5 s each (median).
 
 ## 16. Deleting a parent row searches whole tables
 
@@ -670,7 +709,7 @@ raised [15](#15-the-second-reading-of-maths-searches-every-diagnosis) to the mos
 - **Cost now.** One search of each table per deletion; not timed. **At 10×:** ten times.
 - **You would notice.** A second save of a correction that takes very long.
 - **Smallest proper fix.** Partial indexes (`WHERE … IS NOT NULL`) on these four columns.
-- **Depends on.** A schema change, and one long save to build them. **Status.** Fixed; the four indexes are in the schema since 2 January (step 2 of the plan) and are built by the first import or update after it. A fifth, on `document_occurrence`, came with step 4.
+- **Depends on.** A schema change, and one long save to build them. **Status.** Fixed; the four indexes are in the schema since 2 January (step 2 of the plan) and were built on Hosted (seen in the backup of 2 January). A fifth, on `document_occurrence`, came with step 4.
 
 ## 17. Web copies the whole file at each save
 
@@ -712,7 +751,7 @@ Each grows with the library but is cheap today or rarely run.
 - **You would notice.** "Reading the library: extraction records" that does not move.
 - **Smallest proper fix.** Ask for each document's latest run through the index that exists. One line: 3.2 s for the whole library, and
   the same rows for the first 10,000 documents (measured).
-- **Depends on.** Nothing. **Status.** Fixed on main, 1 January 2027. The latest run is looked up by its index: for
+- **Depends on.** Nothing. **Status.** Fixed on 1 January 2027, on Hosted. The latest run is looked up by its index: for
   the first 10,000 documents 0.5 s instead of 4.0 s with the same rows, for all 118,389 runs 3.7 s, and the same runs marked as latest as
   by a separate count. Documents and questions of 0580, 9709, 0610 and 0450, and 60 documents read by themselves, are identical.
 
@@ -732,7 +771,7 @@ Each grows with the library but is cheap today or rarely run.
 
 ## 21. The importer's planning list is one text
 
-**Fixed on main, 2 January:** the list and its file are gone ([Part A](#part-a-a-work-table-instead-of-planning)). What follows describes how it was.
+**Fixed on 2 January, on Hosted:** the list and its file are gone ([Part A](#part-a-a-work-table-instead-of-planning)). What follows describes how it was.
 
 - **What it does.** At its start the importer gets one text with every question paper and mark scheme, and unpacks it at once.
 - **Where.** `planFrom` at [library-worker.js:264](../webui/library-worker.js#L264); made by `planning-list.js`.
@@ -744,7 +783,7 @@ Each grows with the library but is cheap today or rarely run.
 - **Limit.** One text holds 537 million characters. If every paper comes to name its symbols, that is about 4 times today's library, not 8.6 (estimated).
 - **You would notice.** Nothing until then; after that the importer falls back to the stored list, which needs more memory still.
 - **Smallest proper fix.** Send it in parts and assess each part as it arrives, keeping only the result.
-- **Depends on.** Nothing. **Status.** Open. Step 2 of the plan removes the list.
+- **Depends on.** Nothing. **Status.** Fixed by step 2 of the plan, on Hosted.
 
 ## 22. Save timings are not kept
 
@@ -780,7 +819,7 @@ Each grows with the library but is cheap today or rarely run.
 
 ## What I did not check
 
-- **Hosted's real times.** I did not open the live library. Every Hosted time here is estimated ([22](#22-save-timings-are-not-kept)). Seen from
+- **Hosted's real times.** I did not open the live library. Hosted times in the findings are estimated unless marked measured; real ones are [above](#where-it-stands-2-january-2027-1750). Seen from
   outside during the second hunt: its disk was busy for 72 to 91 of every 100 seconds while recordings were heard and imported.
 - Whether the importer opened after the 10:33 update of 1 January, and why the list is not tidied (3).
 - The cause of the three silence restarts.
