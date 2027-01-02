@@ -170,7 +170,7 @@ export function maintenancePool(width, onSaved) {
     get notes() { return noted.size; },
     // Don't keep a whole library-update window resident during a long import.
     yieldToIntake() {
-      if (ahead.size > 3) releaseIdle();
+      if (ahead.size > 6) releaseIdle();
     },
     finish(completed) {
       if (completed) onSaved();
